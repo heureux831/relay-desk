@@ -36,5 +36,31 @@ var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(secondsFromG
 let friday = cal.date(from: DateComponents(year: 2026, month: 12, day: 4, hour: 17))!
 let next = try Workspace.nextRun(cadence: "weekdays", clock: "09:00", after: friday, calendar: cal)
 try check(cal.component(.day, from: next) == 7 && cal.component(.hour, from: next) == 9, "工作日越过周末")
+let atSlot = try Workspace.nextRun(cadence:"daily",clock:"09:00",after:next,calendar:cal)
+try check(cal.dateComponents([.day],from:next,to:atSlot).day == 1,"恰在执行时刻应取下一个时段")
+cal.timeZone = TimeZone(identifier:"America/New_York")!
+let beforeGap = cal.date(from:DateComponents(year:2024,month:3,day:9,hour:12))!
+let afterGap = try Workspace.nextRun(cadence:"daily",clock:"02:30",after:beforeGap,calendar:cal)
+try check(cal.component(.day,from:afterGap) == 10 && cal.component(.hour,from:afterGap) == 3,"春季跳时取下一可用本地时间")
+let beforeRepeat = cal.date(from:DateComponents(year:2024,month:11,day:2,hour:12))!
+let firstFall = try Workspace.nextRun(cadence:"daily",clock:"01:30",after:beforeRepeat,calendar:cal)
+let nextFall = try Workspace.nextRun(cadence:"daily",clock:"01:30",after:firstFall,calendar:cal)
+try check(cal.component(.day,from:firstFall) == 3 && cal.component(.day,from:nextFall) == 4,"秋季重复时刻每天只安排一次")
+
+var schedule: Record = ["id":"broken","name":"旧日程","prompt":"运行","harnessId":"echo","permission":"own","cadence":"daily","clock":"09:15"]
+try desk.saveTask(schedule)
+try desk.db.execute("UPDATE tasks SET clock='25:72',nextAt=0 WHERE id='broken'")
+schedule["id"] = "healthy"; schedule["name"] = "有效日程"
+try desk.saveTask(schedule); try desk.db.execute("UPDATE tasks SET nextAt=1 WHERE id='healthy'")
+desk.tick(); desk.tick()
+let healthy = try desk.db.first("SELECT lastThreadId FROM tasks WHERE id='healthy'").string("lastThreadId")
+guard !healthy.isEmpty else { print("FAIL 无效日程阻塞了有效日程"); exit(1) }
+try wait(healthy)
+let broken = try desk.db.first("SELECT enabled,lastError FROM tasks WHERE id='broken'")
+try check(!broken.flag("enabled") && !broken.string("lastError").isEmpty,"损坏的日程暂停并可检查原因")
+schedule["id"] = "broken"; schedule["name"] = "已修正"
+try desk.saveTask(schedule); try desk.toggleTask(["id":"broken","enabled":true])
+let repaired = try desk.db.first("SELECT enabled,nextAt,lastError FROM tasks WHERE id='broken'")
+try check(repaired.flag("enabled") && (repaired["nextAt"] as! Double)>timestamp() && repaired.string("lastError").isEmpty,"修正时间后可继续调度")
 print("PASS  unit · 日程计算越过周末")
 print("PASS  integration · 到点执行、暂停和结果归档")

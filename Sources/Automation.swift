@@ -39,39 +39,48 @@ extension Workspace {
 
     func toggleTask(_ input: Record) throws {
         let task = try db.first("SELECT * FROM tasks WHERE id=?", [input.string("id")])
-        try db.transaction {
-            if input.flag("enabled") { try advance(task) }
-            try db.execute("UPDATE tasks SET enabled=? WHERE id=?", [input.flag("enabled"), task.string("id")])
+        if input.flag("enabled") {
+            let next = try nextDue(task)
+            try db.execute("UPDATE tasks SET enabled=1,nextAt=?,lastError='' WHERE id=?",[next,task.string("id")])
+        } else {
+            try db.execute("UPDATE tasks SET enabled=0 WHERE id=?",[task.string("id")])
         }
     }
 
-    func advance(_ task: Record) throws {
-        let next = try Self.nextRun(cadence: task.string("cadence"), clock: task.string("clock"))
-        try db.execute("UPDATE tasks SET nextAt=? WHERE id=?", [next.timeIntervalSince1970, task.string("id")])
+    private func nextDue(_ task: Record) throws -> Double {
+        try Self.nextRun(cadence:task.string("cadence"),clock:task.string("clock")).timeIntervalSince1970
     }
 
     @discardableResult
-    func runTask(_ id: String, scheduled: Bool = false) throws -> String {
-        let task = try db.first("SELECT * FROM tasks WHERE id=?", [id])
+    func runTask(_ id: String) throws -> String {
+        try launchTask(db.first("SELECT * FROM tasks WHERE id=?",[id]),nextAt:nil)
+    }
+
+    @discardableResult
+    private func launchTask(_ task: Record, nextAt: Double?) throws -> String {
         let last = task.string("lastThreadId")
         let pending = try db.rows("SELECT id FROM messages WHERE threadId=? AND status='running' LIMIT 1", [last])
         guard pending.isEmpty else { throw DeskError("此任务仍在运行。") }
-        let next = scheduled ? try Self.nextRun(cadence: task.string("cadence"), clock: task.string("clock")).timeIntervalSince1970 : nil
         return try send(["text": task.string("prompt"), "projectId": task.string("projectId"),
                          "harnessId": task.string("harnessId"), "permission": task.string("permission")],
-                        task: task, nextAt: next)
+                        task: task, nextAt: nextAt)
     }
 
     func tick() {
         do {
             let due = try db.rows("SELECT * FROM tasks WHERE enabled=1 AND nextAt<=? ORDER BY nextAt", [timestamp()])
             for task in due {
-                do { try runTask(task.string("id"), scheduled: true) }
+                let id = task.string("id")
+                let next: Double
+                do { next = try nextDue(task) }
                 catch {
-                    try db.transaction {
-                        try advance(task)
-                        try db.execute("UPDATE tasks SET lastError=? WHERE id=?", [error.localizedDescription, task.string("id")])
-                    }
+                    try db.execute("UPDATE tasks SET enabled=0,lastError=? WHERE id=?",[error.localizedDescription,id])
+                    notify?("state", [:])
+                    continue
+                }
+                do { try launchTask(task,nextAt:next) }
+                catch {
+                    try db.execute("UPDATE tasks SET nextAt=?,lastError=? WHERE id=?",[next,error.localizedDescription,id])
                     notify?("state", [:])
                 }
             }
