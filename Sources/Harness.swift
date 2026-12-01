@@ -33,7 +33,28 @@ enum Adapter: String, CaseIterable {
         }
         return choices.map { ["id": $0.0, "name": $0.1, "detail": $0.2] }
     }
-    var record: Record { ["id": rawValue, "name": name, "modes": modes] }
+    func toolNames(_ mode: String) -> [String]? {
+        switch self {
+        case .claude: return ["Read","Glob","Grep"] + (mode == "edit" ? ["Edit","Write"] : [])
+        case .copilot: return ["view","glob","grep"] + (mode == "edit" ? ["edit","create","apply_patch"] : [])
+        default: return nil
+        }
+    }
+
+    func validatedTools(_ requested: [String]?, mode: String) throws -> [String]? {
+        try LaunchPlan.validate(adapter: rawValue, permission: mode)
+        guard let requested else { return toolNames(mode) }
+        guard let supported = toolNames(mode) else { throw DeskError("此 Harness 仅支持原生权限方案，无法指定工具白名单。") }
+        guard Set(requested).isSubset(of: Set(supported)), self != .copilot || !requested.isEmpty else {
+            throw DeskError("工具不在当前模式的可用范围内。Copilot 至少需要选择一个工具。")
+        }
+        return supported.filter { requested.contains($0) }
+    }
+    var record: Record {
+        var tools: [String: [String]] = [:]
+        for mode in modes.compactMap({ $0["id"] }) { tools[mode] = toolNames(mode) }
+        return ["id": rawValue, "name": name, "modes": modes, "toolOptions": tools]
+    }
 }
 
 struct LaunchPlan {

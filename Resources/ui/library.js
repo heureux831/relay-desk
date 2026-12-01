@@ -5,6 +5,7 @@ function pageHeader(title, detail, action, label) {
     <button class="primary push" data-act="${action}">${ico("plus")}${e(label)}</button></div>`;
 }
 function renderLibrary() {
+  if (page === "agents") { renderAgents(); return; }
   let title, content;
   if (page === "settings") {
     title = pageHeader("Harness 设置", "选择本机的 CLI，并为不同模型保存独立配置。", "harness-new", "添加 Harness");
@@ -89,7 +90,9 @@ function updateTaskFields(selected) {
   $("#schedule-help").textContent = $('select[name="cadence"]').value === "hourly" ? "每小时按时间中的分钟数执行。" : "";
 }
 async function submitForm(form) {
+  if (form.dataset.kind === "appointment") { await draftAppointment(form); return; }
   const value = Object.fromEntries(new FormData(form));
+  if (form.dataset.kind === "agent") value.tools = form.querySelector(".tool-choices") ? [...form.querySelectorAll("[name=tool]:checked")].map(input => input.value) : null;
   value.id = form.dataset.id;
   if (form.dataset.kind === "harness") {
     value.adapter = form.elements.adapter.value;
@@ -104,6 +107,9 @@ async function submitForm(form) {
 }
 async function libraryAction(action, id) {
   switch (action) {
+    case "agent-new": showAppointment(); break;
+    case "agent-edit": showAgentForm(data.agents.find(a => a.id === id)); break;
+    case "agent-toggle": await call("agent.toggle",{id,enabled:!data.agents.find(a => a.id === id).enabled}); await refresh(); break;
     case "harness-new": case "harness-edit": showHarness(id); break;
     case "task-new": case "task-edit": showTask(id); break;
     case "task-run": await openThread(await call("task.run", {id})); await refresh(); break;

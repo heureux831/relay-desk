@@ -234,3 +234,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .message-enter { animation: message-in 120ms ease-out }
 @keyframes message-in { from { opacity: 0 } to { opacity: 1 } }
 .thread-scroll { overflow-anchor: none }
+
+.tool-choices { display: flex; flex-wrap: wrap; gap: 8px 14px }
+.tool-choices label { display: inline-flex; align-items: center; gap: 4px }
+.tool-choices input { width: auto }

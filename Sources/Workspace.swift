@@ -43,6 +43,7 @@ final class Workspace {
                 try db.execute("INSERT OR IGNORE INTO harnesses VALUES(?,?,?,?,?,?)",
                                [adapter.rawValue, adapter.name, adapter.rawValue, adapter.executable, "", "[]"])
             }
+            try syncBaseAgents()
             try db.execute("""
                 INSERT INTO plugins(id,name,detail,path,enabled) VALUES('developer-kit','开发工作流','梳理项目、审阅改动和规划实现步骤。',?,1)
                 ON CONFLICT(id) DO UPDATE SET path=excluded.path
@@ -69,14 +70,14 @@ final class Workspace {
         }
         return [
             "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC"),
-            "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,updated FROM threads ORDER BY updated DESC, rowid DESC"),
+            "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
-            "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)
+            "agents": try agents(), "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)
         ]
     }
 
     func thread(_ id: String) throws -> Record {
-        var record = try db.first("SELECT id,projectId,title,harnessId,permission FROM threads WHERE id=?", [id])
+        var record = try db.first("SELECT id,projectId,title,harnessId,permission,defaultAgentId FROM threads WHERE id=?", [id])
         record["messages"] = try db.rows("SELECT * FROM messages WHERE threadId=? ORDER BY id", [id]).map { row -> Record in
             var item = row
             item["skills"] = strings(row.string("skills"))
@@ -144,10 +145,13 @@ final class Workspace {
         if let old = try db.rows("SELECT adapter FROM harnesses WHERE id=?", [id]).first,
            old.string("adapter") != adapter { throw DeskError("已有 Harness 的协议不可更改，请新增配置。") }
         let args = adapter == "stdio" ? (input["arguments"] as? [String] ?? []) : []
-        try db.execute("""
+        try db.transaction {
+            try db.execute("""
             INSERT INTO harnesses VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
               name=excluded.name, executable=excluded.executable, model=excluded.model, arguments=excluded.arguments
             """, [id, name, adapter, command, input.string("model"), try encoded(args)])
+            try syncBaseAgents()
+        }
     }
 
     private func replay(threadId: String) throws -> String {

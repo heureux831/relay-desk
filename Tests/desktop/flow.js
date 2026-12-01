@@ -29,6 +29,20 @@ for (const adapter of snapshot.adapters.filter(a => a.id !== "stdio")) {
   }
   click('[data-act="use-perm"][data-id="' + adapter.modes[0].id + '"]');
 }
+click('[data-act="agents"]');
+click('[data-act="agent-new"]');
+fill('[name="description"]',"负责后端 API 设计与数据库迁移的后端开发");
+el('[name="harnessId"]').value = "claude";
+save();
+await until(() => el('form[data-kind="agent"]'), "草案可编辑");
+if (el('[name="name"]').value !== "后端开发") throw Error("岗位名");
+fill('[name="boundary"]',"仅限项目文件");
+save();
+await until(() => buttonWithText(".card","后端开发"),"保存任命");
+click('[data-act="agent-toggle"]');
+await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") === "false","停用岗位");
+click('[data-act="agent-toggle"]');
+await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") === "true","重新启用");
 click('[data-act="settings"]');
 click('[data-act="harness-new"]');
 fill('[name="name"]', "本地回显");

@@ -9,6 +9,9 @@ extension Workspace {
         case "skills": return try skills(project: input.string("projectId")).map(\.record)
         case "send": return try send(input)
         case "stop": stop(input.string("id"))
+        case "agent.draft": return try agentDraft(input)
+        case "agent.save": return try saveAgent(input)
+        case "agent.toggle": try toggleAgent(input)
         case "harness.save": try saveHarness(input)
         case "plugin.toggle": try togglePlugin(input.string("id"), enabled: input.flag("enabled"))
         case "plugin.skills":

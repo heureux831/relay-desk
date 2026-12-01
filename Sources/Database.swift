@@ -82,6 +82,16 @@ final class Database {
                   clock TEXT NOT NULL, enabled INTEGER NOT NULL, nextAt REAL NOT NULL,
                   lastThreadId TEXT REFERENCES threads(id), lastError TEXT NOT NULL DEFAULT '')
                 """)
+            try execute("""
+                CREATE TABLE IF NOT EXISTS agents(
+                  id TEXT PRIMARY KEY, harnessId TEXT NOT NULL REFERENCES harnesses(id), name TEXT NOT NULL,
+                  remit TEXT NOT NULL DEFAULT '', boundary TEXT NOT NULL DEFAULT '', permission TEXT NOT NULL DEFAULT '',
+                  tools TEXT, approval TEXT NOT NULL DEFAULT 'direct', builtin INTEGER NOT NULL DEFAULT 0,
+                  enabled INTEGER NOT NULL DEFAULT 1)
+                """)
+            if try !rows("PRAGMA table_info(threads)").contains(where: { $0.string("name") == "defaultAgentId" }) {
+                try execute("ALTER TABLE threads ADD COLUMN defaultAgentId TEXT REFERENCES agents(id)")
+            }
         }
     }
 

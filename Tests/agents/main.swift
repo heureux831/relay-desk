@@ -1,0 +1,49 @@
+import Foundation
+import SQLite3
+
+func expect(_ value: @autoclosure () throws -> Bool, _ label: String) throws {
+    if try !value() { throw DeskError("Agent 测试失败 \(label)") }
+}
+func rejected(_ block: () throws -> Void) -> Bool { do { try block(); return false } catch { return true } }
+let resource = URL(fileURLWithPath: CommandLine.arguments[1])
+let root = FileManager.default.temporaryDirectory.appendingPathComponent("agents-" + identifier())
+try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: root) }
+var db: OpaquePointer?
+precondition(sqlite3_open(root.appendingPathComponent("workspace.sqlite3").path,&db) == SQLITE_OK)
+let oldSchema = """
+ CREATE TABLE harnesses(id TEXT PRIMARY KEY,name TEXT,adapter TEXT,executable TEXT,model TEXT,arguments TEXT);
+ INSERT INTO harnesses VALUES('codex','旧 Codex','codex','codex','','[]');
+ CREATE TABLE threads(id TEXT PRIMARY KEY,projectId TEXT,title TEXT,harnessId TEXT,permission TEXT,updated REAL,sessionId TEXT,sessionKey TEXT);
+ INSERT INTO threads VALUES('old',NULL,'历史会话','codex','read',0,'','');
+ """
+precondition(sqlite3_exec(db,oldSchema,nil,nil,nil) == SQLITE_OK)
+sqlite3_close(db)
+var savedId = ""
+do {
+    let desk = try Workspace(root:root,resources:resource,home:root)
+    try expect(try desk.thread("old").string("defaultAgentId") == "base:codex","旧会话")
+    try expect(try desk.agents().filter { $0.flag("builtin") }.count == 6,"基础 Agent")
+    try desk.saveHarness(["id":"other","name":"第二份 Claude","adapter":"claude","executable":"claude"])
+    try expect(try desk.agents().contains { $0.string("id") == "base:other" },"每个配置")
+    var draft = try desk.agentDraft(["description":"负责后端 API 设计与数据库迁移的后端开发","harnessId":"other"])
+    try expect(draft.string("name") == "后端开发" && draft.string("approval") == "confirm","草案")
+    draft["tools"] = ["Read"]; savedId = try desk.saveAgent(draft)
+    draft["id"] = savedId; draft["name"] = "数据工程师"
+    try expect(try desk.saveAgent(draft) == savedId,"改名保留 ID")
+    try desk.toggleAgent(["id":savedId,"enabled":false])
+    draft["tools"] = ["Bash"]
+    try expect(rejected { _ = try desk.saveAgent(draft) },"拒绝不支持的工具")
+    draft["tools"] = ["Read"]; draft["harnessId"] = "codex"
+    try expect(rejected { _ = try desk.saveAgent(draft) },"拒绝沙箱协议逐工具限制")
+    try expect(rejected { try desk.toggleAgent(["id":"base:codex","enabled":false]) },"基础 Agent")
+}
+do {
+    let desk = try Workspace(root:root,resources:resource,home:root)
+    let row = try desk.agents().first { $0.string("id") == savedId }!
+    try expect(row.string("name") == "数据工程师" && !row.flag("enabled") && row["tools"] as? [String] == ["Read"],"重启")
+    try desk.toggleAgent(["id":savedId,"enabled":true])
+    try expect(try desk.agents().first { $0.string("id") == savedId }!.flag("enabled"),"重新启用")
+}
+print("PASS  unit · 岗位草案和工具能力校验")
+print("PASS  integration · 旧库迁移、基础 Agent、任命、编辑、停用和重启恢复")
