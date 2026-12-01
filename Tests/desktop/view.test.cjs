@@ -117,6 +117,20 @@ test("侧栏按项目分组，独立对话与同项目的最近消息顺序保�
   assert.equal(groups.get("two")[0].id,"c");
 });
 
+test("置顶优先于同组其他会话，两个分组内都保持各自的时间顺序", () => {
+  const rows = [{id:"a",projectId:"p"},{id:"b"},{id:"c",projectId:"p",pinned:1},{id:"d",pinned:true},{id:"e",projectId:"p",pinned:1}];
+  const groups=page.threadsByProject(rows);
+  assert.deepEqual(Array.from(groups.get("p"),r=>r.id),["c","e","a"]);
+  assert.deepEqual(Array.from(groups.get(""),r=>r.id),["d","b"]);
+  assert.deepEqual(rows.map(r=>r.id),["a","b","c","d","e"]);
+});
+test("侧栏时间按本地日期显示，跨午夜改为月日", () => {
+  const when = new Date(2025,0,2,13,5);
+  assert.match(page.threadTime(when/1000,when),/13:05/);
+  assert.equal(page.threadTime(when/1000,new Date(2025,0,3,0,0)),"1/2");
+  assert.equal(page.threadTime(NaN),"");
+});
+
 test("历史配置快照解析单独失败，合法快照继续提供模型和工具", () => {
   for (const raw of [null,"","{","null","[]","true"]) assert.equal(page.readRunSnapshot(raw),null);
   assert.equal(page.readRunSnapshot('{"model":"test","tools":[]}').model,"test");

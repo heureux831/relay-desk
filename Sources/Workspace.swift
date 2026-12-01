@@ -73,14 +73,14 @@ final class Workspace {
         return [
             "preferences": try preferences(),
             "projects": try projectsWithFolders(),
-            "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated FROM threads ORDER BY updated DESC, rowid DESC"),
+            "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated,pinned FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
             "agents": try agents(), "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)
         ]
     }
 
     func thread(_ id: String) throws -> Record {
-        var record = try db.first("SELECT id,projectId,title,harnessId,permission,defaultAgentId FROM threads WHERE id=?", [id])
+        var record = try db.first("SELECT id,projectId,title,harnessId,permission,defaultAgentId,pinned FROM threads WHERE id=?", [id])
         record["messages"] = try db.rows("SELECT * FROM messages WHERE threadId=? ORDER BY id", [id]).map { row -> Record in
             var item = row
             item["skills"] = strings(row.string("skills"))
@@ -104,6 +104,21 @@ final class Workspace {
               (SELECT 1 FROM messages m WHERE m.threadId=t.id AND instr(lower(m.body),lower(?))>0)
             ORDER BY t.updated DESC LIMIT 80
             """, [query, query, query, query])
+    }
+
+    func renameThread(_ input: Record) throws {
+        let title = try input.required("title","请填写对话名称。")
+        guard title.count <= 120 && !title.contains(where:\.isNewline) else {
+            throw DeskError("对话名称限一行，最多 120 个字符。")
+        }
+        let id = try db.first("SELECT id FROM threads WHERE id=?",[input.string("id")]).string("id")
+        try db.execute("UPDATE threads SET title=? WHERE id=?",[title,id])
+    }
+
+    func pinThread(_ input: Record) throws {
+        guard let pinned = input["pinned"] as? Bool else { throw DeskError("请选择置顶状态。") }
+        let id = try db.first("SELECT id FROM threads WHERE id=?",[input.string("id")]).string("id")
+        try db.execute("UPDATE threads SET pinned=? WHERE id=?",[pinned,id])
     }
 
     func importPlugin(_ folder: URL) throws {

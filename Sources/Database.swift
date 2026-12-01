@@ -107,8 +107,12 @@ final class Database {
                   enabled INTEGER NOT NULL DEFAULT 1)
                 """)
             try execute("CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
-            if try !rows("PRAGMA table_info(threads)").contains(where: { $0.string("name") == "defaultAgentId" }) {
+            let threadColumns = try rows("PRAGMA table_info(threads)").map { $0.string("name") }
+            if !threadColumns.contains("defaultAgentId") {
                 try execute("ALTER TABLE threads ADD COLUMN defaultAgentId TEXT REFERENCES agents(id)")
+            }
+            if !threadColumns.contains("pinned") {
+                try execute("ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
             }
             let messageColumns = try rows("PRAGMA table_info(messages)").map { $0.string("name") }
             for column in ["agentId","agentName","agentSnapshot","harnessId"] where !messageColumns.contains(column) {

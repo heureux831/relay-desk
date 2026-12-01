@@ -16,6 +16,7 @@ const paths = {
   fold: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 5v14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
+  pin: '<path d="m15 3 6 6-3 1.2-3.4 4.4.4 3.5-4.7-4.7-5 5M10.3 13.4 6 9.1l3.5.4 4.4-3.4z"/>',
   appearance: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/>',
   chevron: '<path d="m9 5 7 7-7 7"/>',
   down: '<path d="m5 9 7 7 7-7"/>',
@@ -40,12 +41,21 @@ const paths = {
 };
 function threadsByProject(threads) {
   const groups = new Map();
-  for (const row of threads) {
-    const id = row.projectId || "";
-    if (!groups.has(id)) groups.set(id,[]);
-    groups.get(id).push(row);
+  for (const pinned of [true,false]) {
+    for (const row of threads) {
+      if (Boolean(row.pinned) !== pinned) continue;
+      const id = row.projectId || "";
+      if (!groups.has(id)) groups.set(id,[]);
+      groups.get(id).push(row);
+    }
   }
   return groups;
+}
+function threadTime(seconds, now = new Date()) {
+  const date = new Date(seconds*1000);
+  if (!Number.isFinite(date.getTime())) return "";
+  if (date.toDateString() === now.toDateString()) return clockTime.format(date);
+  return `${date.getMonth()+1}/${date.getDate()}`;
 }
 function toolProfiles(profiles) {
   return [...profiles.filter(p => p.available), ...profiles.filter(p => !p.available)];
@@ -84,7 +94,11 @@ function sendsPrompt(event, mode, text) {
   return event.key === "Enter" && !event.shiftKey && !event.altKey && !event.isComposing && event.keyCode !== 229 &&
     (event.metaKey || event.ctrlKey || !needsCommandToSend(mode,text));
 }
-const shortTime = seconds => new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
+const clockTime = new Intl.DateTimeFormat("zh-CN", {hour:"2-digit",minute:"2-digit"});
+function shortTime(seconds) {
+  const date = new Date(seconds*1000);
+  return Number.isFinite(date.getTime()) ? clockTime.format(date) : "";
+}
 const dateTime = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
 function readPref(key, fallback) {
   try { return JSON.parse(localStorage.getItem("relay." + key)) ?? fallback; } catch { return fallback; }

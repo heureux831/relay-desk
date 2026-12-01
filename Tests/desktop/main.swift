@@ -98,6 +98,9 @@ func runSmoke() async throws {
         guard followed as? Bool == true else { throw DeskError("系统外观变化未反映在窗口中") }
     }
     NSApp.appearance = originalAppearance
+    let sidebarTest = try String(contentsOf:project.appendingPathComponent("Tests/desktop/sidebar.js"),encoding:.utf8)
+    let sidebarResult = try await desktop.web.callAsyncJavaScript(sidebarTest,arguments:[:],in:nil,contentWorld:.page)
+    print(sidebarResult as? String ?? "PASS")
     let slow = base.appendingPathComponent("slow-cli")
     try "#!/bin/sh\ncat >/dev/null\necho STOP_TEST_STARTED\nexec /bin/sleep 30\n".write(to:slow,atomically:true,encoding:.utf8)
     try files.setAttributes([.posixPermissions:0o700],ofItemAtPath:slow.path)

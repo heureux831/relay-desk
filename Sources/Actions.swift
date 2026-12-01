@@ -24,6 +24,8 @@ extension Workspace {
         case "project.primary": try changeProjectFolder(input,makePrimary:true)
         case "project.detach": try changeProjectFolder(input,makePrimary:false)
         case "thread": return try webRowIDs(thread(input.string("id")),list:"messages",key:"id")
+        case "thread.rename": try renameThread(input)
+        case "thread.pin": try pinThread(input)
         case "usage": return try webRowIDs(usage(input),list:"runs",key:"messageId")
         case "usage.run": return try webRowID(runDetail(input),key:"messageId")
         case "memory.list": return try memories()

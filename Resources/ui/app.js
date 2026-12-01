@@ -71,8 +71,11 @@ function navItem(pageName, icon, label, key = "") {
 }
 function threadRow(t) {
   const live = data.running.includes(t.id);
-  return `<button class="tree-row ${page === "chat" && t.id === threadId ? "selected" : ""}" data-act="thread" data-id="${e(t.id)}" title="${e(t.title)}">
-    ${ico("chat")}<span class="truncate">${e(t.title)}</span>${live ? '<i class="dot live" title="运行中"></i>' : ""}</button>`;
+  const current = page === "chat" && t.id === threadId;
+  return `<div class="thread-line"><button class="tree-row ${current ? "selected" : ""}" data-act="thread" data-id="${e(t.id)}" title="${e(t.title)}" ${current ? 'aria-current="page"' : ""}>
+    ${ico(t.pinned ? "pin" : "chat", t.pinned ? "pinned" : "")}${t.pinned ? '<span class="sr-only">已置顶</span>' : ""}<span class="truncate">${e(t.title)}</span>
+    ${live ? '<i class="dot live" title="运行中" aria-label="运行中"></i>' : `<time class="thread-time">${e(threadTime(t.updated))}</time>`}</button>
+    <button class="thread-more icon-btn" data-act="thread-menu" data-id="${e(t.id)}" title="对话操作" aria-label="${e(t.title)}的对话操作" aria-haspopup="true">${ico("more")}</button></div>`;
 }
 function renderNav() {
   $("#app").classList.toggle("collapsed", collapsed);
@@ -95,7 +98,7 @@ function renderNav() {
     <div class="sidenav-scroll"><div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
       <div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
-    </div><nav class="side-foot" aria-label="工作台管理">${navItem("memory","memory","记忆")}${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}
+    </div><nav class="side-foot" aria-label="工作台管理"><div class="side-tools">${navItem("memory","memory","记忆")}${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}</div>
     ${navItem("settings","settings","设置","⌘ ,")}</nav>`;
   if (sidebar.lastHTML === html) return;
   sidebar.lastHTML = html; sidebar.innerHTML = html;
@@ -104,7 +107,7 @@ function renderNav() {
 }
 function renderHeader() {
   const section = page === "chat" ? projectName(projectId) : "工作台";
-  const title = page === "chat" ? (thread?.title || "新对话") : titles[page];
+  const title = page === "chat" ? (data.threads.find(t=>t.id===threadId)?.title || thread?.title || "新对话") : titles[page];
   $("#bar").innerHTML = `${collapsed ? iconBtn("collapse","fold","展开侧边栏") : ""}<div class="breadcrumbs">
     ${ico(page === "chat" && projectId ? "folder" : "chat")}<span>${e(section)}</span><span class="slash">/</span>
     <strong class="truncate">${e(title)}</strong></div>
@@ -427,7 +430,7 @@ async function addProject() {
   if (id) { await refresh(); startDraft(id); }
 }
 async function act(action, id, element) {
-  if (!action.startsWith("choose-") && !action.startsWith("use-")) hidePop();
+  if (action !== "thread-menu" && !action.startsWith("choose-") && !action.startsWith("use-")) hidePop();
   switch (action) {
     case "new": startDraft(); break;
     case "project-chat": startDraft(id); break;
@@ -438,6 +441,30 @@ async function act(action, id, element) {
       if (closedProjects.has(id)) closedProjects.delete(id); else closedProjects.add(id);
       setPref("closedProjects", [...closedProjects]); renderNav(); break;
     case "thread": await openThread(id); break;
+    case "thread-menu": {
+      if (popType === action && popAnchor === element) { hidePop(true); break; }
+      const row = data.threads.find(t=>t.id===id);
+      if (!row) break;
+      hidePop(); pop(action,element,
+        menuItem(row.pinned ? "thread-unpin" : "thread-pin",id,"pin",row.pinned ? "取消置顶" : "置顶对话")+
+        menuItem("thread-rename",id,"new","重命名"));
+      break;
+    }
+    case "thread-pin": case "thread-unpin": {
+      const rev = navVersion;
+      await call("thread.pin",{id,pinned:action==="thread-pin"}); await refresh();
+      if (navVersion===rev) $$('[data-act="thread-menu"]').find(b=>b.dataset.id===id)?.focus({preventScroll:true});
+      break;
+    }
+    case "thread-rename": {
+      const row = data.threads.find(t=>t.id===id);
+      if (!row) break;
+      modal(dialogHead("重命名对话")+`<form class="form-grid" data-kind="thread-title" data-id="${e(id)}">
+        ${field("title","对话名称",`<input name="title" value="${e(row.title)}" required autofocus>`,true)}${buttons}</form>`);
+      modalReturn = $$('[data-act="thread-menu"]').find(b=>b.dataset.id===id);
+      $('#overlay input[name="title"]').select();
+      break;
+    }
     case "collapse": collapsed = !collapsed; setPref("collapsed", collapsed); renderNav(); renderHeader(); break;
     case "settings": case "tool-settings": openSettings(action === "tool-settings" ? "tools" : settingsSection); break;
     case "settings-section": selectSettingsSection(id); break;

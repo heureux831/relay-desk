@@ -48,6 +48,18 @@ do {
         _ = RunLoop.main.run(mode:.default,before:Date().addingTimeInterval(0.02))
     }
     try check(try (desk.thread(threadID)["messages"] as! [Record]).last?.string("body") == "仅使用主目录","单目录编程工具继续使用主目录")
+    let before = try desk.db.first("SELECT updated FROM threads WHERE id=?",[threadID])["updated"] as! Double
+    let longTitle = String(repeating:"页",count:120)
+    _ = try desk.perform("thread.rename",input:["id":threadID,"title":" " + longTitle + " "])
+    for bad in ["  ",longTitle+"尾","第一行\n第二行"] {
+        try check((try? desk.perform("thread.rename",input:["id":threadID,"title":bad])) == nil,"拒绝无效标题")
+    }
+    for bad: Record in [["id":"missing","pinned":true],["id":threadID,"pinned":"true"]] {
+        try check((try? desk.perform("thread.pin",input:bad)) == nil,"无效的置顶请求")
+    }
+    _ = try desk.perform("thread.pin",input:["id":threadID,"pinned":true])
+    _ = try desk.perform("thread.pin",input:["id":threadID,"pinned":true])
+    try check(try desk.search(longTitle).first?.string("id") == threadID && desk.db.first("SELECT updated FROM threads WHERE id=?",[threadID])["updated"] as? Double == before,"重命名可搜索，整理侧栏保留原活动时间")
     try desk.changeProjectFolder(["id":appID,"path":paths[2]],makePrimary:false)
     try desk.attachFolders([folders[3]],to:appID)
     try files.moveItem(at:folders[0],to:root.appendingPathComponent("原目录已移动"))
@@ -79,6 +91,7 @@ do {
               budget["skipped"] as? Int == 2,"6000 字满额，条目保持完整并计数")
 }
 let restored = try Workspace(root:stateDir,resources:resources,home:root)
+try check(try restored.thread(threadID).flag("pinned") && restored.thread(threadID).string("title").count == 120,"重启后的置顶和对话标题")
 try check(try restored.preferences()["sendKey"] == "multiline" && restored.preferences()["newTool"] == "gemini","设置跨重启恢复")
 try check(try restored.preferences()["appearance"] == "dark" && restored.preferences()["density"] == "compact","外观偏好跨重启恢复")
 try check(try restored.projectPaths(appID) == [paths[3],paths[1]] && restored.thread(threadID).string("projectId") == appID,"重启后的路径及历史")

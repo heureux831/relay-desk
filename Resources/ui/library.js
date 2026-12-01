@@ -98,7 +98,7 @@ async function submitForm(form) {
   const save = form.querySelector('[type="submit"]');
   save.disabled = true;
   try {
-    await call(form.dataset.kind + ".save", value);
+    await call(form.dataset.kind === "thread-title" ? "thread.rename" : form.dataset.kind + ".save", value);
     if (form.isConnected) closeModal();
     await refresh(); toast("已保存");
   } finally { save.disabled = false; }

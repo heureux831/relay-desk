@@ -28,6 +28,7 @@ do {
     try expect(mentioned.mode == "read" && mentioned.defaultMode == "edit","显式 @ 基础 Agent 使用输入框所示本轮模式")
     try expect(try desk.route(edit,previous:[:]).mode == "edit","普通消息保留对话默认模式")
     try expect(try desk.thread("old").string("defaultAgentId") == "base:codex","旧会话")
+    try expect(try !desk.thread("old").flag("pinned"),"旧会话默认保持未置顶")
     try expect(try desk.agents().filter { $0.flag("builtin") }.count == 6,"基础 Agent")
     try desk.saveHarness(["id":"other","name":"第二份 Claude","adapter":"claude","executable":"claude"])
     try expect(try desk.agents().contains { $0.string("id") == "base:other" },"每个配置")

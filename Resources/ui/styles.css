@@ -5,6 +5,7 @@
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 body { margin: 0; overflow: hidden }
 button, input, textarea, select { font: inherit; color: inherit }
 button { border: 0; background: none; cursor: pointer; padding: 0; -webkit-user-select: none; user-select: none }
@@ -16,11 +17,11 @@ svg { flex: none; vertical-align: middle }
 .icon { width: 17px; height: 17px; display: inline-block }
 .mark { display: inline-grid; place-items: center; flex: none; background: #28533e; border-radius: 8px; box-shadow: inset 0 0 0 1px #1a392919 }
 .mark svg { width: 63%; height: 63% }
-.mark.small { width: 31px; height: 31px }
+.mark.small { width: 25px; height: 25px; border-radius:7px }
 #app { display: grid; grid-template-columns: 244px minmax(0,1fr); height: 100vh; height: 100dvh }
 #sidebar { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--side); border-right: 1px solid var(--line); padding-top: 36px }
-.brand-row { display: flex; align-items: center; gap: 10px; margin: 8px 16px 16px 19px }
-.wordmark { font-size: 20px; font-weight: 650; letter-spacing: -.9px; line-height: 1 }
+.brand-row { display: flex; align-items: center; gap: 8px; margin: 4px 12px 13px 18px }
+.wordmark { font-size: 16px; font-weight: 650; letter-spacing: -.65px; line-height: 1 }
 .icon-btn { display: inline-grid; place-items: center; width: 29px; height: 29px; border-radius: 7px; color: var(--muted); flex: none }
 .icon-btn:hover { background: var(--hover); color: var(--ink) }
 .push { margin-left: auto }
@@ -48,9 +49,25 @@ kbd { font: 10.5px var(--mono); color: var(--faint); letter-spacing: -.5px; whit
 .subtree { margin-left: 15px; padding-left: 7px; border-left: 1px solid var(--line) }
 .subtree .tree-row { padding-left: 8px }
 .subtree .side-empty { margin: 4px 9px 8px }
+.thread-line { position:relative; min-width:0 }
+.thread-line .tree-row { gap:7px; padding-right:8px }
+.thread-line .tree-row .pinned { color:var(--green); width:13px }
+.thread-time { flex:none; color:var(--faint); font:10px var(--mono); font-variant-numeric:tabular-nums }
+.thread-line .thread-more { position:absolute; right:3px; top:50%; transform:translateY(-50%); height:23px; width:24px; opacity:0; pointer-events:none; background:var(--hover) }
+.thread-more .icon { width:14px; height:14px }
+.thread-line:hover .thread-more,.thread-line:focus-within .thread-more { opacity:1; pointer-events:auto }
+.thread-line:hover .thread-time,.thread-line:focus-within .thread-time { opacity:0 }
+.thread-line:hover .tree-row:not(.selected) { background:var(--hover) }
+.thread-line:hover .dot.live,.thread-line:focus-within .dot.live { margin-right:23px }
+.project-row .icon-btn { color:var(--faint) }
+.project-row:hover .icon-btn,.project-row:focus-within .icon-btn { color:var(--ink) }
+@media (hover:none) { .thread-line .thread-more { opacity:1; pointer-events:auto } .thread-line .tree-row { padding-right:29px } }
 .open-project { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 12px); margin: 6px; padding: 8px; border: 1px dashed var(--control-line); border-radius: 7px; color: var(--muted); font-size: 12px }
 .open-project:hover { background: var(--hover); border-color: var(--focus) }
 .side-foot { border-top: 1px solid var(--line); padding: 9px 10px 12px }
+.side-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:4px; padding-bottom:6px; border-bottom:1px solid var(--line) }
+.side-tools .nav-item { justify-content:center; min-height:32px; gap:4px; padding:4px 0; font-size:12px }
+.side-tools .icon { width:14px; height:14px }
 .new-chat { font-weight: 620; color: var(--ink) }
 .tool-list { border: 1px solid var(--line); background: var(--paper); border-radius: 12px; overflow: hidden }
 .tool-list .tool-row { display: flex; align-items: center; gap: 13px; border: 0; border-radius: 0; box-shadow: none; padding: 13px 16px }
