@@ -27,6 +27,6 @@
 | --- | --- |
 | Codex | 只读轮次传入路径并保留只读沙箱。工作区编辑模式为每个附加目录传一个显式可写参数。[CLI 参数](https://developers.openai.com/codex/cli/reference) |
 | Claude Code | 逐个传入附加目录，所选工具白名单和原生权限继续生效。[CLI 参数](https://code.claude.com/docs/en/cli-reference) |
-| Gemini CLI | 为每个附加目录单独传参，保留本轮模式。CLI 会拆分逗号，路径含逗号时发送前提示更换工具或调整目录。[配置](https://geminicli.com/docs/get-started/configuration/) |
+| Gemini CLI | 为每个附加目录单独传参，保留本轮模式。CLI 会拆分逗号，路径含逗号时发送前提示更换工具或调整目录。[配置](https://geminicli.com/docs/reference/configuration/) |
 | GitHub Copilot CLI | 逐个传入附加目录，原有工具授权继续生效。[CLI 参数](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
 | OpenCode、Cursor Agent、自定义命令 | 本版本通过工作目录传入主文件夹，多目录项目在输入框标明这一范围。 |

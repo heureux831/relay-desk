@@ -2,7 +2,9 @@
 
 在一个 macOS 窗口里使用 Codex、Claude Code、Gemini CLI、OpenCode、GitHub Copilot CLI 和 Cursor Agent。每个项目可以有多段对话，临时问题可以开一段带独立工作目录的聊天。
 
-![Relay Desk 的中文桌面界面](docs/workspace.png)
+![项目对话、工具栏及多个项目文件夹](docs/workspace.png)
+
+截图使用本地演示项目和示例对话。[项目文件夹](docs/project-folders.png) · [本轮记忆](docs/memory-preview.png) · [记忆管理](docs/memory-library.png) · [编程工具设置](docs/coding-tools.png)
 
 ## 开始使用
 
