@@ -48,8 +48,8 @@ function switchBtn(action, id, enabled, label) {
 function option(value, label, selected) {
   return `<option value="${e(value)}"${value === selected ? " selected" : ""}>${e(label)}</option>`;
 }
-const perms = {read: "只读", edit: "允许编辑", own: "CLI 自管"};
-const protocols = {codex: "Codex CLI", claude: "Claude Code CLI", stdio: "标准输入 / 输出"};
+const protocol = id => data.adapters.find(adapter => adapter.id === id);
+const modeName = id => data.adapters.flatMap(adapter => adapter.modes).find(mode => mode.id === id)?.name || id;
 const harnessIcon = adapter => adapter === "claude" ? "claude" : "terminal";
 const shortTime = seconds => new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
 const dateTime = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});

@@ -13,6 +13,13 @@ struct Example {
 }
 let session = "846fe441-2b4d-4ba8-8baf-e93720cbf5a4"
 let samples = [
+    Example(adapter: "gemini", readOption: "plan", editOption: "auto_edit", resumeFlag: "--resume",
+            events: [["type":"init","session_id":session], ["type":"message","role":"user","content":"ignore me"],
+                     ["type":"tool_use","tool_name":"read_file"],
+                     ["type":"message","role":"assistant","content":"Hello ","delta":true],
+                     ["type":"message","role":"assistant","content":"你好","delta":true],
+                     ["type":"result","status":"success"]],
+            errorEvent: ["type":"result","status":"error","error":["message":"offline"]], read: "plan"),
     Example(adapter: "codex", readOption: "read-only", editOption: "workspace-write", resumeFlag: "resume",
             events: [["type":"thread.started","thread_id":session],
                      ["type":"item.completed","item":["type":"command_execution","command":"read file"]],

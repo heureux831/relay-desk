@@ -1,6 +1,6 @@
 "use strict";
 
-let data = {harnesses: [], projects: [], threads: [], plugins: [], tasks: [], running: []};
+let data = {harnesses: [], adapters: [], projects: [], threads: [], plugins: [], tasks: [], running: []};
 let page = "chat", threadId = "", projectId = "", thread = null;
 let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
 let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
@@ -23,7 +23,7 @@ const starters = [
 function saveDraft() {
   const input = $("#prompt");
   if (!input || page !== "chat") return;
-  const defaultMode = profile(harnessId)?.adapter === "stdio" ? "own" : "read";
+  const defaultMode = protocol(profile(harnessId)?.adapter)?.modes[0].id;
   if (!threadId && !input.value && !selectedSkills.length && harnessId === preferredHarness() && permission === defaultMode) {
     delete drafts[draftKey()];
   } else drafts[draftKey()] = {text: input.value, harnessId, permission, skills: selectedSkills};
@@ -37,8 +37,8 @@ function restoreDraft() {
   selectedSkills = draft.skills || [];
 }
 function normalizePermission() {
-  if (profile(harnessId)?.adapter === "stdio") permission = "own";
-  else if (!["read","edit"].includes(permission)) permission = "read";
+  const modes = protocol(profile(harnessId)?.adapter)?.modes || [];
+  if (!modes.some(mode => mode.id === permission)) permission = modes[0]?.id || "read";
 }
 function navItem(pageName, icon, label, key = "") {
   return `<button class="nav-item ${page === pageName ? "active" : ""}" data-act="${pageName}">${ico(icon)}<span>${label}</span>${key ? "<kbd>" + key + "</kbd>" : ""}</button>`;
@@ -135,7 +135,7 @@ function messageHTML(m) {
   if (m.status === "failed" || m.status === "stopped") status = `<div class="status ${m.status === "failed" ? "error" : ""}">${e(m.error || (m.status === "failed" ? "运行失败" : "已停止"))}</div>`;
   return `<article class="message ${user ? "user" : "assistant"}" data-message="${m.id}"><div class="msg-meta">
     <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.harness)}</strong>
-    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e(perms[m.permission])}</span>` : ""}
+    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e(modeName(m.permission))}</span>` : ""}
     <button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
     ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
     ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
@@ -164,7 +164,7 @@ function updateComposer() {
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
   $("#composer-bar").innerHTML = `<button class="chip-btn primary-chip" data-act="choose-harness" title="切换 Harness">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(h?.name || "Harness")}</span>${ico("down","down")}</button><span class="sep"></span>
-    <button class="chip-btn" data-act="choose-perm" title="切换权限方案">${ico("shield")}${e(perms[permission])}${ico("down","down")}</button>
+    <button class="chip-btn" data-act="choose-perm" title="切换权限方案">${ico("shield")}${e(modeName(permission))}${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-skill" title="选择 Skill">${ico("skill")}Skill</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" aria-label="停止运行" title="停止运行">${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
@@ -208,13 +208,10 @@ function pick(type, anchor) {
   hidePop();
   const h = profile(harnessId);
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
-    p.available ? p.model || protocols[p.adapter] : "未找到可执行文件",p.id === harnessId)).join("") + '<hr class="menu-divider">' +
+    p.available ? p.model || protocol(p.adapter).name : "未找到可执行文件",p.id === harnessId)).join("") + '<hr class="menu-divider">' +
     menuItem("settings","","settings","配置 Harness"));
   if (type === "choose-perm") {
-    const notes = h.adapter === "claude" ? {read: "仅开放读取和搜索工具", edit: "开放读取、编辑和写入工具"} :
-      {read: "使用 Codex 只读沙箱", edit: "使用 Codex 工作区写入沙箱"};
-    notes.own = "由自定义命令管理文件和工具权限";
-    pop(type, anchor, (h.adapter === "stdio" ? ["own"] : ["read","edit"]).map(value => menuItem("use-perm",value,"shield",perms[value],notes[value],permission === value)).join(""));
+    pop(type, anchor, protocol(h.adapter).modes.map(mode => menuItem("use-perm",mode.id,"shield",mode.name,mode.detail,permission === mode.id)).join(""));
   }
   if (type === "choose-project") pop(type, anchor, menuItem("project-chat","","chat","独立对话","",!projectId) +
     data.projects.map(p => menuItem("project-chat",p.id,"folder",p.name,p.path,p.id === projectId)).join("") +

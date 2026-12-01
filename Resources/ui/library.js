@@ -10,7 +10,7 @@ function renderLibrary() {
     title = pageHeader("Harness 设置", "选择本机的 CLI，并为不同模型保存独立配置。", "harness-new", "添加 Harness");
     content = data.harnesses.map(h => `<article class="card"><div class="card-row">
       <span class="card-icon ${e(h.adapter)}">${ico(harnessIcon(h.adapter))}</span>
-      <div class="card-text"><h3>${e(h.name)}</h3><p>${e(protocols[h.adapter])}${h.model ? " · " + e(h.model) : ""}</p></div>
+      <div class="card-text"><h3>${e(h.name)}</h3><p>${e(protocol(h.adapter).name)}${h.model ? " · " + e(h.model) : ""}</p></div>
       <span class="state-pill"><i class="dot ${h.available ? "" : "off"}"></i>${h.available ? "可用" : "未找到命令"}</span>
       <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}">编辑</button></div>
       <div class="card-foot"><span>命令</span><span class="mono">${e([h.executable, ...h.arguments].join(" "))}</span></div></article>`).join("");
@@ -51,7 +51,7 @@ function showHarness(id) {
   const h = profile(id) || {name: "", executable: "", adapter: "codex", model: "", arguments: []};
   modal(dialogHead(id ? "编辑 Harness" : "添加 Harness") + `<form class="form-grid" data-kind="harness" data-id="${e(id)}">
     ${field("name","名称",`<input name="name" value="${e(h.name)}" placeholder="例如：本地 Codex" required autofocus>`)}
-    ${field("adapter","适配协议",`<select name="adapter" ${id ? "disabled" : ""}>${Object.entries(protocols).map(([k,v]) => option(k,v,h.adapter)).join("")}</select>`)}
+    ${field("adapter","适配协议",`<select name="adapter" ${id ? "disabled" : ""}>${data.adapters.map(a => option(a.id,a.name,h.adapter)).join("")}</select>`)}
     ${field("executable","可执行文件",`<input name="executable" value="${e(h.executable)}" placeholder="命令名称或绝对路径" required>`,true)}
     ${field("model","模型",`<input name="model" value="${e(h.model)}" placeholder="留空使用 CLI 默认模型">`,true)}
     ${field("arguments","启动参数，每行一个",`<textarea name="arguments" spellcheck="false">${e(h.arguments.join("\n"))}</textarea>`,true)}
@@ -83,9 +83,9 @@ function showTask(id) {
 function updateTaskFields(selected) {
   const h = profile($('select[name="harnessId"]').value);
   const picker = $('select[name="permission"]');
-  const options = h.adapter === "stdio" ? ["own"] : ["read","edit"];
+  const options = protocol(h.adapter).modes;
   const value = selected || picker.value;
-  picker.innerHTML = options.map(k => option(k,perms[k],value)).join("");
+  picker.innerHTML = options.map(mode => option(mode.id,mode.name,value)).join("");
   $("#schedule-help").textContent = $('select[name="cadence"]').value === "hourly" ? "每小时按时间中的分钟数执行。" : "";
 }
 async function submitForm(form) {

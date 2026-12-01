@@ -1,6 +1,31 @@
 import Darwin
 import Foundation
 
+enum Adapter: String, CaseIterable {
+    case codex, claude, gemini, stdio
+
+    var name: String {
+        switch self {
+        case .codex: return "Codex"
+        case .claude: return "Claude Code"
+        case .gemini: return "Gemini CLI"
+        case .stdio: return "标准输入 / 输出"
+        }
+    }
+    var executable: String { rawValue }
+    var modes: [[String: String]] {
+        let choices: [(String, String, String)]
+        switch self {
+        case .codex: choices = [("read","只读","Codex 只读沙箱"), ("edit","允许编辑","Codex 工作区写入沙箱")]
+        case .claude: choices = [("read","只读","仅开放读取和搜索工具"), ("edit","允许编辑","开放读取、编辑和写入工具")]
+        case .gemini: choices = [("plan","计划模式","Gemini 的 plan 审批模式"), ("edit","允许编辑","Gemini 的 auto_edit 审批模式")]
+        case .stdio: choices = [("own","CLI 自管","由自定义命令管理文件和工具权限")]
+        }
+        return choices.map { ["id": $0.0, "name": $0.1, "detail": $0.2] }
+    }
+    var record: Record { ["id": rawValue, "name": name, "modes": modes] }
+}
+
 struct LaunchPlan {
     let executable: URL
     let arguments: [String]
@@ -32,8 +57,7 @@ struct LaunchPlan {
     }
 
     static func validate(adapter: String, permission: String) throws {
-        let allowed = adapter == "stdio" ? ["own"] : ["read", "edit"]
-        guard ["codex", "claude", "stdio"].contains(adapter), allowed.contains(permission) else {
+        guard Adapter(rawValue: adapter)?.modes.contains(where: { $0["id"] == permission }) == true else {
             throw DeskError("当前 Harness 不支持所选权限方案。")
         }
     }
@@ -60,6 +84,11 @@ struct LaunchPlan {
             args = ["--print", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
                     "--permission-mode", permission == "read" ? "plan" : "acceptEdits", "--tools", tools,
                     "--strict-mcp-config", "--permission-prompts", "none"]
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["--resume", session] }
+        case "gemini":
+            args = ["--output-format", "stream-json", "--approval-mode", permission == "plan" ? "plan" : "auto_edit",
+                    "--prompt", "Respond to the user request provided on standard input."]
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         default:
@@ -102,7 +131,26 @@ struct RunTranscript {
             if !line.isEmpty { diagnostic = String(line.suffix(1500)) }
             return
         }
-        if adapter == "codex" { codex(event) } else { claude(event) }
+        switch adapter {
+        case "codex": codex(event)
+        case "claude": claude(event)
+        case "gemini": gemini(event)
+        default: break
+        }
+    }
+
+    private mutating func gemini(_ event: Record) {
+        switch event.string("type") {
+        case "init": session = event.string("session_id")
+        case "message" where event.string("role") == "assistant":
+            if event.flag("delta") { partial += event.string("content") }
+            else { commit(event.string("content")) }
+        case "tool_use": trace(event.string("tool_name"))
+        case "error": diagnostic = event.string("message")
+        case "result" where event.string("status") == "error":
+            failure = (event["error"] as? Record)?.string("message") ?? (diagnostic.isEmpty ? "Gemini CLI 执行失败。" : diagnostic)
+        default: break
+        }
     }
 
     private mutating func codex(_ event: Record) {

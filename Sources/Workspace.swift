@@ -39,6 +39,10 @@ final class Workspace {
         db = try Database(at: root.appendingPathComponent("workspace.sqlite3"))
         let kit = resources.appendingPathComponent("developer-kit").path
         try db.transaction {
+            for adapter in Adapter.allCases where adapter != .stdio {
+                try db.execute("INSERT OR IGNORE INTO harnesses VALUES(?,?,?,?,?,?)",
+                               [adapter.rawValue, adapter.name, adapter.rawValue, adapter.executable, "", "[]"])
+            }
             try db.execute("""
                 INSERT INTO plugins(id,name,detail,path,enabled) VALUES('developer-kit','开发工作流','梳理项目、审阅改动和规划实现步骤。',?,1)
                 ON CONFLICT(id) DO UPDATE SET path=excluded.path
@@ -67,7 +71,7 @@ final class Workspace {
             "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC"),
             "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,updated FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
-            "harnesses": profiles, "plugins": plugins, "running": Array(turns.keys)
+            "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)
         ]
     }
 
@@ -135,7 +139,7 @@ final class Workspace {
         let name = try input.required("name", "请填写 Harness 名称。")
         let command = try input.required("executable", "请填写可执行命令。")
         let adapter = input.string("adapter")
-        guard ["codex", "claude", "stdio"].contains(adapter) else { throw DeskError("未知的适配协议。") }
+        guard Adapter(rawValue: adapter) != nil else { throw DeskError("未知的适配协议。") }
         let id = input.string("id").isEmpty ? identifier() : input.string("id")
         if let old = try db.rows("SELECT adapter FROM harnesses WHERE id=?", [id]).first,
            old.string("adapter") != adapter { throw DeskError("已有 Harness 的协议不可更改，请新增配置。") }

@@ -78,9 +78,6 @@ final class Database {
                   clock TEXT NOT NULL, enabled INTEGER NOT NULL, nextAt REAL NOT NULL,
                   lastThreadId TEXT REFERENCES threads(id), lastError TEXT NOT NULL DEFAULT '')
                 """)
-            for (id, name) in [("codex", "Codex"), ("claude", "Claude Code")] {
-                try execute("INSERT OR IGNORE INTO harnesses VALUES(?,?,?,?,?,?)", [id, name, id, id, "", "[]"])
-            }
         }
     }
 

@@ -19,6 +19,16 @@ const fill = (selector, text) => {
 };
 const buttonWithText = (selector, text) => [...document.querySelectorAll(selector)].find(b => b.textContent.includes(text));
 const save = () => click('.dialog button[type="submit"]');
+const snapshot = await window.webkit.messageHandlers.desk.postMessage({action:"state",input:{}});
+for (const adapter of snapshot.adapters.filter(a => a.id !== "stdio")) {
+  click('[data-act="choose-harness"]');
+  click('[data-act="use-harness"][data-id="' + adapter.id + '"]');
+  click('[data-act="choose-perm"]');
+  for (const mode of adapter.modes) {
+    if (!el('[data-act="use-perm"][data-id="' + mode.id + '"]')) throw Error(adapter.name + " 缺少 " + mode.name);
+  }
+  click('[data-act="use-perm"][data-id="' + adapter.modes[0].id + '"]');
+}
 click('[data-act="settings"]');
 click('[data-act="harness-new"]');
 fill('[name="name"]', "本地回显");
