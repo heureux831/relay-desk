@@ -8,7 +8,7 @@ const until = async (fn,label) => {
   }
 };
 const set = async (key,value) => {
-  const control = key==="sendKey" ? one(`[data-pref="sendKey"][value="${value}"]`) : one(`[data-pref="${key}"]`);
+  const control = one(`input[data-pref="${key}"][value="${value}"]`) || one(`select[data-pref="${key}"]`);
   if (control.type==="radio") control.click();
   else { control.value=value; control.dispatchEvent(new Event("change",{bubbles:true})); }
   await until(()=>data.preferences[key]===value,"保存设置 "+key);
@@ -35,5 +35,15 @@ if (!enter(false) || threadId) throw Error("普通回车应留给换行");
 if (enter(true)) throw Error("⌘ Enter 未触发发送");
 await until(()=>one(".assistant .body")?.textContent.includes("键盘验证") && !one(".send-btn.stop"),"快捷键驱动实际子进程");
 click("settings"); await set("newTool",""); await set("sendKey","enter");
+click("settings-section","appearance");
+const rootStyle = () => getComputedStyle(document.documentElement);
+await set("appearance","light"); await until(()=>rootStyle().colorScheme==="light","浅色控件和工作区");
+const lightBg = rootStyle().backgroundColor;
+await set("appearance","dark"); await until(()=>rootStyle().colorScheme==="dark","深色控件和工作区");
+if (rootStyle().backgroundColor===lightBg || !matchMedia("(prefers-color-scheme: dark)").matches) throw Error("WebKit 深色未生效");
+const rowHeight = () => one('.tree-row[data-act="thread"]').getBoundingClientRect().height;
+const standard = rowHeight(); await set("density","compact");
+if (rowHeight()>=standard) throw Error("紧凑会话行高");
+await set("density","standard"); await set("appearance","system");
 click("settings-back"); await until(()=>one("#prompt"),"返回会话");
-return "PASS  设置分类、默认编程工具、草稿返回、发送键和实际投递";
+return "PASS  设置分类、工具默认值、草稿返回、发送键、深浅外观和侧栏间距";

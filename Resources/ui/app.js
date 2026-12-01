@@ -116,6 +116,7 @@ async function refresh() {
   const snapshot = await call("state");
   if (revision !== refreshVersion) return;
   data = snapshot;
+  document.documentElement.dataset.density = data.preferences.density;
   for (const id of stoppingThreads) if (!data.running.includes(id)) stoppingThreads.delete(id);
   renderNav(); renderHeader();
   if (page !== "chat") {

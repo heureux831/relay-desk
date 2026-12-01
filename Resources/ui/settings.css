@@ -19,6 +19,29 @@
 .pref-row select { background:var(--paper); border:1px solid var(--line); border-radius:7px; padding:5px 7px; max-width:52%; font-size:13px }
 .pref-choice { cursor:pointer }
 .pref-choice input { accent-color: var(--green); width:16px; height:16px; flex:none; margin:0 }
+.theme-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.theme-choice { display:block; position:relative; min-width:0; cursor:pointer }
+.theme-choice input { position:absolute; opacity:0; width:1px; height:1px }
+.theme-preview { position:relative; display:block; height:clamp(69px,7.5vw,94px); overflow:hidden; border:1px solid var(--control-line); border-radius:9px }
+.theme-choice input:checked + .theme-preview { border-color:var(--focus); box-shadow:0 0 0 1px var(--focus) }
+.theme-choice input:focus-visible + .theme-preview { outline:2px solid var(--focus); outline-offset:3px }
+.theme-label { display:flex; align-items:center; justify-content:space-between; padding:7px 2px; font-size:12px }
+.theme-check { display:none; color:var(--green) }
+.theme-check .icon { width:14px; height:14px }
+.theme-choice input:checked ~ .theme-label { color:var(--green-deep); font-weight:600 }
+.theme-choice input:checked ~ .theme-label .theme-check { display:inline-flex }
+.mini-window { position:absolute; inset:0; background:linear-gradient(90deg,var(--mini-side) 25%,var(--mini-line) 25% 26%,var(--mini-main) 26%) }
+.mini-window.light { --mini-side:#eff2ef; --mini-main:white; --mini-line:#d1d9d2; --mini-mark:#759784; --mini-bubble:#e3ede5 }
+.mini-window.dark { --mini-side:#171c19; --mini-main:#222823; --mini-line:#48534b; --mini-mark:#98b59f; --mini-bubble:#394b3d }
+.theme-preview.system .mini-window.dark { clip-path:polygon(66% 0,100% 0,100% 100%,34% 100%) }
+.mini-window i,.mini-window b,.mini-window em,.mini-window::before,.mini-window::after { position:absolute; display:block; content:""; border-radius:3px }
+.mini-window::before { left:5%; top:18%; width:15%; height:3px; background:var(--mini-mark); box-shadow:0 8px var(--mini-line),0 16px var(--mini-line) }
+.mini-window::after { left:34%; right:7%; bottom:11%; height:15%; border:1px solid var(--mini-line) }
+.mini-window i { right:8%; top:16%; width:31%; height:12%; background:var(--mini-bubble) }
+.mini-window b { left:35%; top:39%; width:40%; height:3px; background:var(--mini-mark) }
+.mini-window em { left:35%; top:49%; width:29%; height:3px; background:var(--mini-line) }
+:root[data-density="compact"] .tree-row { min-height:25px; padding-block:3px }
+:root[data-density="compact"] .project-row { min-height:27px }
 @media (max-width:1000px) {
   .settings-layout { display:block }
   .settings-nav { display:flex; gap:4px; margin:0 0 22px; padding-bottom:8px; border-bottom:1px solid var(--line) }

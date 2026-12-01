@@ -36,8 +36,9 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 745, height: 530)
-        window.appearance = NSAppearance(named: .aqua)
-        window.backgroundColor = NSColor(calibratedWhite: 0.977, alpha: 1)
+        applyAppearance((try? desk.preferences()["appearance"]) ?? "system")
+        window.backgroundColor = .windowBackgroundColor
+        web.underPageBackgroundColor = .windowBackgroundColor
         window.contentView = web
         window.center()
         window.setFrameAutosaveName("RelayDesk.Main")
@@ -50,6 +51,14 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
     func show() {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func applyAppearance(_ value: String) {
+        switch value {
+        case "dark": window.appearance = NSAppearance(named:.darkAqua)
+        case "light": window.appearance = NSAppearance(named:.aqua)
+        default: window.appearance = nil
+        }
     }
 
     func event(_ kind: String, _ payload: Record = [:]) {
@@ -96,7 +105,11 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
                 guard let url = URL(string: input.string("url")), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                       url.host != nil else { throw DeskError("链接地址无效。") }
                 reply(openExternal(url), nil)
-            } else { reply(try desk.perform(action, input: input), nil) }
+            } else {
+                let result = try desk.perform(action, input:input)
+                if action == "preference.set", input.string("key") == "appearance" { applyAppearance(input.string("value")) }
+                reply(result,nil)
+            }
         } catch { reply(nil, error.localizedDescription) }
     }
 }

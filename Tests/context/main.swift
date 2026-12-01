@@ -21,11 +21,14 @@ do {
     let desk = try Workspace(root:stateDir,resources:resources,home:root)
     defer { desk.shutdown() }
     try check(try desk.preferences()["sendKey"] == "enter" && desk.preferences()["newTool"] == "","旧工作区的初始偏好")
-    for (key,value) in [("sendKey","unknown"),("newTool","missing"),("invalid","enter")] {
+    try check(try desk.preferences()["appearance"] == "system" && desk.preferences()["density"] == "standard","默认采用系统外观和标准间距")
+    for (key,value) in [("sendKey","unknown"),("newTool","missing"),("appearance","auto"),("density","narrow"),("invalid","enter")] {
         try check((try? desk.perform("preference.set",input:["key":key,"value":value])) == nil,"无效设置被拒绝")
     }
     _ = try desk.perform("preference.set",input:["key":"sendKey","value":"multiline"])
     _ = try desk.perform("preference.set",input:["key":"newTool","value":"gemini"])
+    _ = try desk.perform("preference.set",input:["key":"appearance","value":"dark"])
+    _ = try desk.perform("preference.set",input:["key":"density","value":"compact"])
     appID = try desk.addProject([folders[0],folders[2],folders[1]])
     docsID = try desk.addProject([folders[1],folders[2]])
     let groups = try desk.state()["projects"] as! [Record]
@@ -77,6 +80,7 @@ do {
 }
 let restored = try Workspace(root:stateDir,resources:resources,home:root)
 try check(try restored.preferences()["sendKey"] == "multiline" && restored.preferences()["newTool"] == "gemini","设置跨重启恢复")
+try check(try restored.preferences()["appearance"] == "dark" && restored.preferences()["density"] == "compact","外观偏好跨重启恢复")
 try check(try restored.projectPaths(appID) == [paths[3],paths[1]] && restored.thread(threadID).string("projectId") == appID,"重启后的路径及历史")
 let memory = try restored.memories().first { $0.string("id") == movedNote }
 try check(memory?.string("projectId") == docsID && memory?.flag("enabled") == true,"重启后的记忆所有者与状态")

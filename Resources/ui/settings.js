@@ -1,7 +1,7 @@
 "use strict";
 
 let settingsSection = "general", settingsReturn = "chat";
-const settingsPages = [["general","settings","通用"],["tools","terminal","编程工具"]];
+const settingsPages = [["general","settings","通用"],["appearance","appearance","外观"],["tools","terminal","编程工具"]];
 const sendChoices = [
   ["enter","Enter 发送","Shift + Enter 换行"],
   ["multiline","多行时用 ⌘ Enter 发送","单行消息仍用 Enter 发送"],
@@ -43,13 +43,24 @@ function toolSettings() {
       <span class="tool-state"><i class="dot ${h.available ? "" : "off"}"></i>${toolStatus(h)}</span>
       <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}" aria-label="编辑 ${e(h.name)}" ${h.supported === false ? "disabled" : ""}>编辑</button></article>`).join("")}</div>`;
 }
+function appearanceSettings() {
+  const {appearance,density} = data.preferences;
+  const themes = [["system","跟随系统"],["light","浅色"],["dark","深色"]];
+  const miniature = tone => `<span class="mini-window ${tone}"><i></i><b></b><em></em></span>`;
+  return `<h2>外观</h2><fieldset class="pref-group"><legend>主题</legend><div class="theme-choices">
+    ${themes.map(([id,label])=>`<label class="theme-choice"><input type="radio" name="theme" data-pref="appearance" value="${id}" ${appearance===id ? "checked" : ""}>
+      <span class="theme-preview ${id}" aria-hidden="true">${id==="system" ? miniature("light")+miniature("dark") : miniature(id)}</span>
+      <span class="theme-label">${label}<span class="theme-check">${ico("check")}</span></span></label>`).join("")}</div></fieldset>
+    <section class="pref-group"><h3>侧边栏</h3><div class="pref-row"><label for="list-density"><strong>会话列表间距</strong>
+    <small>紧凑间距可在侧栏显示更多会话。</small></label><select id="list-density" data-pref="density">${option("standard","标准",density)}${option("compact","紧凑",density)}</select></div></section>`;
+}
 function renderSettings() {
   const surface = $("#surface"), active = document.activeElement, key = active?.dataset.pref;
   const scroll = $(".settings-scroll")?.scrollTop || 0;
   const html = `<div class="page-scroll settings-scroll"><section class="settings-wrap"><h1>设置</h1><div class="settings-layout">
     <nav class="settings-nav" aria-label="设置分类">${settingsPages.map(([id,icon,label])=>`<button data-act="settings-section" data-id="${id}"
       ${id === settingsSection ? 'aria-current="page"' : ""}>${ico(icon)}${label}</button>`).join("")}</nav>
-    <div class="settings-content">${settingsSection === "tools" ? toolSettings() : generalSettings()}</div>
+    <div class="settings-content">${{general:generalSettings,appearance:appearanceSettings,tools:toolSettings}[settingsSection]()}</div>
     </div></section></div>`;
   if (surface.firstElementChild?.classList.contains("settings-scroll") && surface.lastSettings === html) return;
   surface.innerHTML = html; surface.lastSettings = html;

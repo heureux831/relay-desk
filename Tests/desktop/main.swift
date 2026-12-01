@@ -84,6 +84,20 @@ func runSmoke() async throws {
     let preferencesTest = try String(contentsOf:project.appendingPathComponent("Tests/desktop/preferences.js"),encoding:.utf8)
     let preferencesResult = try await desktop.web.callAsyncJavaScript(preferencesTest,arguments:[:],in:nil,contentWorld:.page)
     print(preferencesResult as? String ?? "PASS")
+    guard desktop.window.appearance == nil else { throw DeskError("跟随系统时窗口仍固定为一种外观") }
+    let originalAppearance = NSApp.appearance
+    for (name,dark) in [(NSAppearance.Name.darkAqua,true),(.aqua,false)] {
+        NSApp.appearance = NSAppearance(named:name)
+        let followed = try await desktop.web.callAsyncJavaScript("""
+            for (let i=0;i<120;i++) {
+                if (matchMedia("(prefers-color-scheme: dark)").matches === dark) return true;
+                await new Promise(resolve=>setTimeout(resolve,25));
+            }
+            return false;
+            """,arguments:["dark":dark],in:nil,contentWorld:.page)
+        guard followed as? Bool == true else { throw DeskError("系统外观变化未反映在窗口中") }
+    }
+    NSApp.appearance = originalAppearance
     let slow = base.appendingPathComponent("slow-cli")
     try "#!/bin/sh\ncat >/dev/null\necho STOP_TEST_STARTED\nexec /bin/sleep 30\n".write(to:slow,atomically:true,encoding:.utf8)
     try files.setAttributes([.posixPermissions:0o700],ofItemAtPath:slow.path)
