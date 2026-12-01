@@ -54,6 +54,13 @@ if (document.activeElement!==last || last.getBoundingClientRect().bottom>innerHe
 last.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
 if (!el("#popover").hidden || document.activeElement!==btn("choose-harness")) throw Error("取消选择器焦点");
 
+click("usage"); await wait(()=>el("#usage-results .run-row"),"运行记录");
+const changeDate = (name,val) => { const input=el('#usage-filters [name="'+name+'"]'); input.value=val; input.dispatchEvent(new Event("change",{bubbles:true})); };
+changeDate("from","2199-01-01");
+await wait(()=>el("#usage-results .empty-panel"),"没有匹配用量");
+changeDate("until","2000-01-01");
+await wait(()=>el("#usage-results").textContent.includes("结束日期应"),"反向日期错误");
+changeDate("from",""); changeDate("until",""); await wait(()=>el("#usage-results .run-row"),"日期错误恢复");
 const records=(await bridge("state")).threads.slice(0,3);
 const original=call;
 const delayed=[];

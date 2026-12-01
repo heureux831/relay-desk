@@ -152,6 +152,22 @@ func exercise(_ base: URL, resources: URL) throws {
     try check(try wait(primary).string("agentId") == "base:codex","普通消息回默认")
     try desk.toggleAgent(["id":agent,"enabled":false])
     try check(refused { try desk.submitTurn(order) },"不能派单给停用 Agent")
+    // Two people may have the same display name, role text, CLI, tool set and approval mode.
+    var peer: Record = ["name":"同名岗位","remit":"核对项目","boundary":"只读","harnessId":"claude",
+                        "permission":"read","tools":["Read"],"approval":"direct"]
+    let alpha = try desk.saveAgent(peer), beta = try desk.saveAgent(peer)
+    let solo = try desk.send(["text":"命名岗位独立对话","defaultAgentId":alpha])
+    try check(try wait(solo).string("agentId") == alpha && desk.thread(solo).string("projectId").isEmpty,"独立对话命名默认")
+    try desk.send(["threadId":solo,"text":"继续同一岗位"]); _ = try wait(solo)
+    try check((try lastCall()["args"] as! [String]).contains("--resume"),"相同岗位可原生续聊")
+    try desk.send(["threadId":solo,"text":"另一岗位接手","recipientId":beta])
+    try check(try wait(solo).string("agentId") == beta && !(try lastCall()["args"] as! [String]).contains("--resume"),"同名同协议执行人隔离")
+    try desk.send(["threadId":solo,"text":"回到原岗位"])
+    try check(try wait(solo).string("agentId") == alpha && !(try lastCall()["args"] as! [String]).contains("--resume"),"回归命名默认也不复用其他人的会话")
+    peer["id"] = alpha; peer["tools"] = ["Grep"]; _ = try desk.saveAgent(peer)
+    try desk.send(["threadId":solo,"text":"工具变更"]); _ = try wait(solo)
+    let newTools = try lastCall()["args"] as! [String]
+    try check(!newTools.contains("--resume") && newTools.contains("Grep") && !newTools.contains("Read"),"同 ID 的工具变动隔离")
     let bad = try desk.send(["text": "FAIL_THIS_TURN", "harnessId": "codex", "permission": "read"])
     try check(try wait(bad).string("error") == "fixture failure", "执行失败详情")
     let stop = try desk.send(["text": "WAIT_FOR_STOP", "harnessId": "stdio", "permission": "own"])
