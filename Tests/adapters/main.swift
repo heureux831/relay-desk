@@ -1,0 +1,72 @@
+import Darwin
+import Foundation
+
+struct Example {
+    let adapter: String
+    let readOption: String
+    let editOption: String
+    let resumeFlag: String
+    let events: [Record]
+    let errorEvent: Record
+    var read = "read"
+    var edit = "edit"
+}
+let session = "846fe441-2b4d-4ba8-8baf-e93720cbf5a4"
+let samples = [
+    Example(adapter: "codex", readOption: "read-only", editOption: "workspace-write", resumeFlag: "resume",
+            events: [["type":"thread.started","thread_id":session],
+                     ["type":"item.completed","item":["type":"command_execution","command":"read file"]],
+                     ["type":"item.completed","item":["type":"agent_message","text":"Hello 你好"]]],
+            errorEvent: ["type":"turn.failed","error":["message":"offline"]]),
+    Example(adapter: "claude", readOption: "Read,Glob,Grep", editOption: "Read,Glob,Grep,Edit,Write", resumeFlag: "--resume",
+            events: [["type":"system","session_id":session],
+                     ["type":"assistant","message":["content":[["type":"tool_use","name":"Read"]]]],
+                     ["type":"stream_event","event":["type":"content_block_delta","delta":["type":"text_delta","text":"Hello "]]],
+                     ["type":"assistant","message":["content":[["type":"text","text":"Hello 你好"]]]],
+                     ["type":"result","result":"Hello 你好"]],
+            errorEvent: ["type":"result","is_error":true,"result":"offline"])
+]
+
+signal(SIGPIPE, SIG_IGN)
+let files = FileManager.default
+let root = files.temporaryDirectory.appendingPathComponent("relay-adapter-" + identifier())
+try files.createDirectory(at: root, withIntermediateDirectories: true)
+defer { try? files.removeItem(at: root) }
+let cli = root.appendingPathComponent("test-cli")
+try """
+#!/bin/sh
+printf '%s\\n' "$@" > arguments
+cat > input
+cat events
+""".write(to: cli, atomically: true, encoding: .utf8)
+try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+
+for example in samples {
+    let record: Record = ["adapter":example.adapter, "executable":cli.path, "model":"test-model"]
+    let first = try LaunchPlan(profile: record, permission: example.read, session: "")
+    let next = try LaunchPlan(profile: record, permission: example.edit, session: session)
+    precondition(first.arguments.contains(example.readOption) && !first.arguments.contains(session))
+    precondition(next.arguments.contains(example.editOption) && next.arguments.contains(example.resumeFlag) && next.arguments.contains(session))
+    precondition(first.arguments.contains("test-model"))
+    let lines = try example.events.map(encoded)
+    var stream = RunTranscript(adapter: example.adapter)
+    lines.forEach { stream.receive($0) }
+    precondition(stream.text == "Hello 你好" && stream.session == session && !stream.activity.isEmpty)
+    stream.receive(try encoded(example.errorEvent))
+    precondition(stream.failure == "offline")
+    print("PASS  unit · \(example.adapter) 权限、模型、续聊和事件协议")
+
+    try (lines.joined(separator: "\n") + "\n").write(to: root.appendingPathComponent("events"), atomically: true, encoding: .utf8)
+    let run = AgentRun(adapter: example.adapter)
+    var status: Int32?
+    run.finished = { status = $0 }
+    let prompt = "多行\n--literal x ' \" $value"
+    try run.start(first, directory: root, prompt: prompt)
+    let deadline = Date().addingTimeInterval(6)
+    while status == nil && Date() < deadline { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
+    let received = try String(contentsOf: root.appendingPathComponent("input"), encoding: .utf8)
+    let args = try String(contentsOf: root.appendingPathComponent("arguments"), encoding: .utf8)
+    precondition(status == 0 && run.transcript.text == "Hello 你好")
+    precondition(received == prompt && args.components(separatedBy: .newlines).contains(example.readOption))
+    print("PASS  integration · \(example.adapter) 真实子进程与 JSONL 测试替身")
+}

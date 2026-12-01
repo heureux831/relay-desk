@@ -1,0 +1,257 @@
+import Darwin
+import Foundation
+
+struct LaunchPlan {
+    let executable: URL
+    let arguments: [String]
+    let adapter: String
+
+    static var environment: [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let extra = ["\(home)/.local/bin", "\(home)/.volta/bin", "\(home)/.npm-global/bin",
+                     "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+        env["PATH"] = ((env["PATH"] ?? "").components(separatedBy: ":") + extra)
+            .filter { $0.hasPrefix("/") }.joined(separator: ":")
+        env.removeValue(forKey: "CLAUDECODE")
+        return env
+    }
+
+    static func locate(_ command: String) -> URL? {
+        let path = (command as NSString).expandingTildeInPath
+        let candidates: [String]
+        if path.hasPrefix("/") { candidates = [path] }
+        else if path.contains("/") || path.isEmpty { return nil }
+        else { candidates = (environment["PATH"] ?? "").components(separatedBy: ":").map { "\($0)/\(path)" } }
+        for path in candidates {
+            var directory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &directory), !directory.boolValue,
+               FileManager.default.isExecutableFile(atPath: path) { return URL(fileURLWithPath: path) }
+        }
+        return nil
+    }
+
+    static func validate(adapter: String, permission: String) throws {
+        let allowed = adapter == "stdio" ? ["own"] : ["read", "edit"]
+        guard ["codex", "claude", "stdio"].contains(adapter), allowed.contains(permission) else {
+            throw DeskError("当前 Harness 不支持所选权限方案。")
+        }
+    }
+
+    init(profile: Record, permission: String, session: String) throws {
+        adapter = profile.string("adapter")
+        try Self.validate(adapter: adapter, permission: permission)
+        guard let url = Self.locate(profile.string("executable")) else {
+            throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在 Harness 设置中填写命令或绝对路径。")
+        }
+        executable = url
+        let model = profile.string("model")
+        var args: [String] = []
+        switch adapter {
+        case "codex":
+            args = ["-a", "never", "exec", "--json", "--skip-git-repo-check",
+                    "--sandbox", permission == "read" ? "read-only" : "workspace-write"]
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["resume", session] }
+            args.append("-")
+        case "claude":
+            // Headless Claude receives a bounded set of built-in tools. No approval dialog is needed.
+            let tools = permission == "read" ? "Read,Glob,Grep" : "Read,Glob,Grep,Edit,Write"
+            args = ["--print", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
+                    "--permission-mode", permission == "read" ? "plan" : "acceptEdits", "--tools", tools,
+                    "--strict-mcp-config", "--permission-prompts", "none"]
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["--resume", session] }
+        default:
+            args = strings(profile.string("arguments"))
+        }
+        arguments = args
+    }
+}
+
+// One accumulator per turn. Complete assistant messages replace their own streaming preview.
+struct RunTranscript {
+    let adapter: String
+    init(adapter: String) { self.adapter = adapter }
+    private var committed = ""
+    private var partial = ""
+    var text: String {
+        if partial.isEmpty { return committed }
+        return committed.isEmpty ? partial : committed + "\n\n" + partial
+    }
+    var activity: [String] = []
+    var session = ""
+    var failure = ""
+    var diagnostic = ""
+
+    private mutating func commit(_ value: String) {
+        if !value.isEmpty { committed += (committed.isEmpty ? "" : "\n\n") + value }
+        partial = ""
+    }
+
+    private mutating func trace(_ value: String) {
+        let entry = String(value.prefix(500))
+        guard !entry.isEmpty, activity.last != entry else { return }
+        activity.append(entry)
+        if activity.count > 120 { activity.removeFirst() }
+    }
+
+    mutating func receive(_ line: String) {
+        if adapter == "stdio" { committed += line; return }
+        guard let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? Record else {
+            if !line.isEmpty { diagnostic = String(line.suffix(1500)) }
+            return
+        }
+        if adapter == "codex" { codex(event) } else { claude(event) }
+    }
+
+    private mutating func codex(_ event: Record) {
+        let type = event.string("type")
+        switch type {
+        case "thread.started": session = event.string("thread_id")
+        case "error": diagnostic = event.string("message")
+        case "turn.failed": failure = (event["error"] as? Record)?.string("message") ?? "Codex 执行失败。"
+        case "item.started", "item.updated", "item.completed":
+            guard let item = event["item"] as? Record else { return }
+            switch item.string("type") {
+            case "agent_message":
+                if type == "item.completed" { commit(item.string("text")) }
+                else { partial = item.string("text") }
+            case "command_execution": trace(item.string("command"))
+            case "file_change":
+                for file in item["changes"] as? [Record] ?? [] { trace("文件 · " + file.string("path")) }
+            case "mcp_tool_call": trace(item.string("server") + " · " + item.string("tool"))
+            case "web_search": trace("搜索 · " + item.string("query"))
+            default: break
+            }
+        default: break
+        }
+    }
+
+    private mutating func claude(_ event: Record) {
+        if !event.string("session_id").isEmpty { session = event.string("session_id") }
+        switch event.string("type") {
+        case "stream_event":
+            guard let update = event["event"] as? Record else { return }
+            if update.string("type") == "content_block_delta", let delta = update["delta"] as? Record,
+               delta.string("type") == "text_delta" { partial += delta.string("text") }
+        case "assistant":
+            guard let message = event["message"] as? Record, let blocks = message["content"] as? [Record] else { return }
+            let body = blocks.filter { $0.string("type") == "text" }.map { $0.string("text") }.joined(separator: "\n")
+            if !body.isEmpty { commit(body) }
+            for block in blocks where block.string("type") == "tool_use" {
+                let input = block["input"] as? Record ?? [:]
+                let detail = ["file_path", "pattern", "command"].map { input.string($0) }.first { !$0.isEmpty }
+                trace([block.string("name"), detail].compactMap { $0 }.joined(separator: " · "))
+            }
+        case "result":
+            let result = event.string("result")
+            if event.flag("is_error") || event.string("subtype").hasPrefix("error") {
+                let errors = (event["errors"] as? [String] ?? []).joined(separator: "\n")
+                failure = !result.isEmpty ? result : (errors.isEmpty ? "Claude Code 执行失败。" : errors)
+            } else if committed.isEmpty && !result.isEmpty { commit(result) }
+        default: break
+        }
+    }
+}
+
+// Pipes are drained independently so a verbose CLI cannot block on stderr while writing stdout.
+final class AgentRun {
+    let process = Process()
+    private(set) var transcript: RunTranscript
+    private(set) var cancelled = false
+    private(set) var stderr = ""
+    private var groupID: pid_t?
+    var changed: (() -> Void)?
+    var finished: ((Int32) -> Void)?
+
+    init(adapter: String) { transcript = RunTranscript(adapter: adapter) }
+
+    func start(_ plan: LaunchPlan, directory: URL, prompt: String) throws {
+        let input = Pipe(), output = Pipe(), errors = Pipe()
+        process.executableURL = plan.executable
+        process.arguments = plan.arguments
+        process.currentDirectoryURL = directory
+        process.environment = LaunchPlan.environment
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let pid = process.processIdentifier
+        if getpgid(pid) == pid { groupID = pid }
+        let workers = DispatchGroup()
+        let queue = DispatchQueue.global(qos: .userInitiated)
+        let plain = plan.adapter == "stdio"
+        queue.async(group: workers) {
+            var pending = Data()
+            let reader = output.fileHandleForReading
+            while true {
+                let chunk = reader.availableData
+                pending.append(chunk)
+                if plain {
+                    // A pipe read may end inside a UTF-8 character.
+                    var take = pending.count
+                    if !chunk.isEmpty, let last = pending.last, last >= 0x80 {
+                        let tail = pending.suffix(4)
+                        if let lead = tail.lastIndex(where: { $0 >= 0xC0 }) {
+                            let byte = tail[lead]
+                            let need = byte < 0xE0 ? 2 : (byte < 0xF0 ? 3 : 4)
+                            if pending.endIndex - lead < need { take = lead - pending.startIndex }
+                        }
+                    }
+                    if take > 0 {
+                        let text = String(decoding: pending.prefix(take), as: UTF8.self)
+                        self.deliver(text)
+                        pending.removeFirst(take)
+                    }
+                } else {
+                    while let newline = pending.firstIndex(of: 10) {
+                        self.deliver(String(decoding: pending[..<newline], as: UTF8.self))
+                        pending.removeSubrange(...newline)
+                    }
+                }
+                if chunk.isEmpty { break }
+            }
+            if !pending.isEmpty { self.deliver(String(decoding: pending, as: UTF8.self)) }
+        }
+        queue.async(group: workers) {
+            let reader = errors.fileHandleForReading
+            var tail = Data()
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                tail.append(chunk)
+                if tail.count > 6144 { tail.removeFirst(tail.count - 6144) }
+            }
+            let value = String(decoding: tail, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async { self.stderr = value }
+        }
+        queue.async {
+            let writer = input.fileHandleForWriting
+            defer { try? writer.close() }
+            try? writer.write(contentsOf: Data(prompt.utf8))
+        }
+        queue.async(group: workers) { self.process.waitUntilExit() }
+        workers.notify(queue: .main) { self.finished?(self.process.terminationStatus) }
+    }
+
+    private func deliver(_ value: String) {
+        DispatchQueue.main.async {
+            self.transcript.receive(value)
+            self.changed?()
+        }
+    }
+
+    func stop(immediately: Bool = false) {
+        cancelled = true
+        let signal = immediately ? SIGKILL : SIGTERM
+        if let groupID { kill(-groupID, signal) }
+        else if process.isRunning { kill(process.processIdentifier, signal) }
+        if !immediately {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.finished != nil else { return }
+                self.stop(immediately: true)
+            }
+        }
+    }
+}
