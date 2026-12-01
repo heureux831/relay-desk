@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p build/ModuleCache
+suite() {
+  local name="$1"
+  shift
+  xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "$@" "Tests/$name/main.swift" -o "build/$name-tests"
+  "build/$name-tests" "$PWD/Resources"
+}
+database=Sources/Database.swift
+suite storage "$database"
