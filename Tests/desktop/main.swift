@@ -27,8 +27,12 @@ func runSmoke() async throws {
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     var openedURL: URL?
+    var folderSelections: [[URL]] = []
     let desktop = DeskWindow(desk: desk, resources: resources, websiteData: .nonPersistent(),pasteboard:pasteboard,
-                             openExternal:{ openedURL = $0; return true })
+                             openExternal:{ openedURL = $0; return true },chooseFolders:{ picker,window,selected in
+        if folderSelections.isEmpty { DeskWindow.presentFolderPanel(picker,window,selected) }
+        else { selected(folderSelections.removeFirst()) }
+    })
     desktop.window.orderBack(nil)
     let deadline = Date().addingTimeInterval(15)
     while Date() < deadline {
@@ -69,7 +73,10 @@ func runSmoke() async throws {
         try bitmap.representation(using: .png, properties: [:])?.write(to: project.appendingPathComponent("build/welcome.png"))
     }
     try desk.db.execute("UPDATE harnesses SET executable=?",[base.appendingPathComponent("unconfigured-cli").path])
-    _ = try desk.addProject([folder,extra])
+    let reference = base.appendingPathComponent("接口契约",isDirectory:true)
+    try files.createDirectory(at:reference,withIntermediateDirectories:true)
+    folderSelections = [[folder,extra],[reference]]
+    _ = try await desktop.web.callAsyncJavaScript("return await window.webkit.messageHandlers.desk.postMessage({action:'project.add',input:{}})",arguments:[:],in:nil,contentWorld:.page)
     _ = try await desktop.web.callAsyncJavaScript("await window.relayEvent('state', {}); return true", arguments: [:], in: nil, contentWorld: .page)
     let script = try String(contentsOf: project.appendingPathComponent("Tests/desktop/flow.js"), encoding: .utf8)
     let result = try await desktop.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
@@ -84,9 +91,10 @@ func runSmoke() async throws {
     print(audited as? String ?? "PASS")
     guard openedURL?.absoluteString == "https://example.invalid/relay-audit",
           pasteboard.string(forType:.string)?.contains("测试链接") == true else { throw DeskError("复制或链接未到达原生桥") }
-    for (page, action) in [("new","project-add"),("plugins","plugin-import")] {
+    for (page, action) in [("new","project-add"),("new","folder-attach"),("plugins","plugin-import")] {
         _ = try await desktop.web.callAsyncJavaScript("""
             await window.relayEvent("command",{name:page});
+            if (action === "folder-attach") document.querySelector('[data-act="project-folders"]').click();
             document.querySelector('[data-act="'+action+'"]').click(); return true
             """,arguments:["page":page,"action":action],in:nil,contentWorld:.page)
         let deadline = Date().addingTimeInterval(8)

@@ -8,9 +8,17 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
     let entry: URL
     private let pasteboard: NSPasteboard
     private let openExternal: (URL) -> Bool
+    typealias FolderChooser = (NSOpenPanel, NSWindow, @escaping ([URL]) -> Void) -> Void
+    private let chooseFolders: FolderChooser
+
+    static func presentFolderPanel(_ picker: NSOpenPanel, _ window: NSWindow, _ selected: @escaping ([URL]) -> Void) {
+        picker.beginSheetModal(for:window) { result in selected(result == .OK ? picker.urls : []) }
+    }
 
     init(desk: Workspace, resources: URL, websiteData: WKWebsiteDataStore = .default(),
-         pasteboard: NSPasteboard = .general, openExternal: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+         pasteboard: NSPasteboard = .general, openExternal: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) },
+         chooseFolders: @escaping FolderChooser = DeskWindow.presentFolderPanel) {
+        self.chooseFolders = chooseFolders
         self.pasteboard = pasteboard
         self.openExternal = openExternal
         self.desk = desk
@@ -70,12 +78,12 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
             picker.allowsMultipleSelection = action != "plugin.import"
             picker.prompt = action == "plugin.import" ? "导入插件" : "选取文件夹"
             picker.message = action == "plugin.import" ? "选择包含 Skills 的本地插件目录" : "可多选文件夹，主目录可在项目中更改"
-            picker.beginSheetModal(for: window) { result in
-                guard result == .OK, let url = picker.url else { reply(NSNull(), nil); return }
+            chooseFolders(picker,window) { urls in
+                guard let first = urls.first else { reply(NSNull(), nil); return }
                 do {
-                    if action == "project.add" { reply(try self.desk.addProject(picker.urls), nil) }
-                    else if action == "project.attach" { try self.desk.attachFolders(picker.urls,to:input.string("id")); reply(true,nil) }
-                    else { try self.desk.importPlugin(url); reply(true, nil) }
+                    if action == "project.add" { reply(try self.desk.addProject(urls), nil) }
+                    else if action == "project.attach" { try self.desk.attachFolders(urls,to:input.string("id")); reply(true,nil) }
+                    else { try self.desk.importPlugin(first); reply(true, nil) }
                 } catch { reply(nil, error.localizedDescription) }
             }
             return

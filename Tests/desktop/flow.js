@@ -22,11 +22,13 @@ const save = () => click('.dialog button[type="submit"]');
 const snapshot = await window.webkit.messageHandlers.desk.postMessage({action:"state",input:{}});
 click('[data-act="project-folders"]');
 const folderRows = () => [...document.querySelectorAll(".folder-line")];
-if (folderRows().length !== 2) throw Error("项目文件夹列表");
+if (folderRows().length !== 2) throw Error("多选项目文件夹列表");
+click('[data-act="folder-attach"]');
+await until(() => folderRows().length === 3 && folderRows().at(-1).textContent.includes("接口契约"), "从项目设置添加附加文件夹");
 click('[data-act="folder-primary"]');
 await until(() => folderRows()[0]?.textContent.includes("附加资料"), "设置主文件夹");
 click('[data-act="folder-detach"]');
-await until(() => folderRows().length === 1, "移出附加文件夹");
+await until(() => folderRows().length === 2, "移出附加文件夹");
 click('[data-act="close"]');
 for (const adapter of snapshot.adapters.filter(a => a.id !== "stdio")) {
   click('[data-act="choose-harness"]');
