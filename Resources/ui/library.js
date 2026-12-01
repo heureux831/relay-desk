@@ -9,13 +9,12 @@ function renderLibrary() {
   if (page === "agents") { renderAgents(); return; }
   let title, content;
   if (page === "settings") {
-    title = pageHeader("Harness 设置", "选择本机的 CLI，并为不同模型保存独立配置。", "harness-new", "添加 Harness");
-    content = data.harnesses.map(h => `<article class="card"><div class="card-row">
+    title = pageHeader("编程工具设置", "选择本机的 CLI，并为不同模型保存独立配置。", "harness-new", "添加编程工具");
+    content = `<div class="tool-list">${toolProfiles(data.harnesses).map(h => `<article class="card tool-row">
       <span class="card-icon ${e(h.adapter)}">${ico(harnessIcon(h.adapter))}</span>
-      <div class="card-text"><h3>${e(h.name)}</h3><p>${e(protocol(h.adapter).name)}${h.model ? " · " + e(h.model) : ""}</p></div>
-      <span class="state-pill"><i class="dot ${h.available ? "" : "off"}"></i>${h.available ? "可用" : "未找到命令"}</span>
-      <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}">编辑</button></div>
-      <div class="card-foot"><span>命令</span><span class="mono">${e([h.executable, ...h.arguments].join(" "))}</span></div></article>`).join("");
+      <div class="card-text"><h3>${e(h.name)}</h3><p class="mono" title="${e(h.executable)}">${e(h.executable)}${h.model ? " · " + e(h.model) : ""}</p></div>
+      <span class="tool-state"><i class="dot ${h.available ? "" : "off"}"></i>${h.available ? "可用" : "未找到命令"}</span>
+      <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}" aria-label="编辑 ${e(h.name)}">编辑</button></article>`).join("")}</div>`;
   } else if (page === "plugins") {
     title = pageHeader("插件", "从本地目录导入 Skill 插件包，在对话输入框中调用。", "plugin-import", "导入插件");
     content = data.plugins.map(p => `<article class="card"><div class="card-row">
@@ -51,7 +50,7 @@ function dialogHead(title) {
 }
 function showHarness(id) {
   const h = profile(id) || {name: "", executable: "", adapter: "codex", model: "", arguments: []};
-  modal(dialogHead(id ? "编辑 Harness" : "添加 Harness") + `<form class="form-grid" data-kind="harness" data-id="${e(id)}">
+  modal(dialogHead(id ? "编辑编程工具" : "添加编程工具") + `<form class="form-grid" data-kind="harness" data-id="${e(id)}">
     ${field("name","名称",`<input name="name" value="${e(h.name)}" placeholder="例如：本地 Codex" required autofocus>`)}
     ${field("adapter","适配协议",`<select name="adapter" ${id ? "disabled" : ""}>${data.adapters.map(a => option(a.id,a.name,h.adapter)).join("")}</select>`)}
     ${field("executable","可执行文件",`<input name="executable" value="${e(h.executable)}" placeholder="命令名称或绝对路径" required>`,true)}
@@ -73,9 +72,9 @@ function showTask(id) {
     cadence: "daily", clock: "09:00", permission: "read"};
   modal(dialogHead(id ? "编辑自动任务" : "新建自动任务") + `<form class="form-grid" data-kind="task" data-id="${e(id)}">
     ${field("name","任务名称",`<input name="name" value="${e(t.name)}" required autofocus placeholder="例如：每日项目进展">`,true)}
-    ${field("prompt","任务指令",`<textarea name="prompt" required placeholder="到点后要交给 Harness 做什么？">${e(t.prompt)}</textarea>`,true)}
+    ${field("prompt","任务指令",`<textarea name="prompt" required placeholder="到点后要交给编程工具做什么？">${e(t.prompt)}</textarea>`,true)}
     ${field("projectId","工作目录",`<select name="projectId">${option("","独立对话",t.projectId || "")}${data.projects.map(p => option(p.id,p.name,t.projectId)).join("")}</select>`)}
-    ${field("harnessId","Harness",`<select name="harnessId">${data.harnesses.map(h => option(h.id,h.name,t.harnessId)).join("")}</select>`)}
+    ${field("harnessId","编程工具",`<select name="harnessId">${data.harnesses.map(h => option(h.id,h.name,t.harnessId)).join("")}</select>`)}
     ${field("cadence","频率",`<select name="cadence">${[["daily","每天"],["weekdays","周一至周五"],["hourly","每小时"]].map(([k,v]) => option(k,v,t.cadence)).join("")}</select>`)}
     ${field("clock","本机时间",`<input type="time" name="clock" value="${e(t.clock)}" required>`)}
     ${field("permission","执行权限",'<select name="permission"></select>',true)}

@@ -18,7 +18,7 @@ const draftKey = () => threadId || "draft:" + projectId;
 const stoppingThreads = new Set();
 const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId));
 const busy = () => Boolean(threadId && data.running.includes(threadId));
-const titles = {usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};
+const titles = {usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "编程工具设置"};
 const starters = [
   {name: "梳理项目", icon: "map", color: "", prompt: "请梳理这个项目的入口、主要模块和数据流。"},
   {name: "审阅改动", icon: "review", color: "gold", prompt: "请审阅当前工作区的改动，指出可能的回归和遗漏的边界条件。"},
@@ -71,25 +71,24 @@ function renderNav() {
   const scroll = $(".sidenav-scroll")?.scrollTop || 0;
   const sidebar = $("#sidebar"), focus = sidebar.contains(document.activeElement) ? document.activeElement.dataset : null;
   const html = `<div class="brand-row">${mark("small")}<span class="wordmark">Relay Desk</span>${iconBtn("collapse","fold","收起侧边栏","push")}</div>
-    <button class="new-chat" data-act="new">${ico("new")}<span>新建对话</span><kbd>⌘ N</kbd></button>
-    <nav class="nav">${navItem("search","search","搜索对话","⌘ K")}${navItem("agents","user","Agent")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}${navItem("usage","usage","用量")}</nav>
-    <div class="sidenav-scroll"><div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
+    <nav class="nav" aria-label="工作台操作"><button class="nav-item new-chat" data-act="new">${ico("new")}<span>新建对话</span><kbd>⌘ N</kbd></button>
+      ${navItem("search","search","搜索对话","⌘ K")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}</nav>
+    <div class="sidenav-scroll"><div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
+      <div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
-      <div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
-    </div><div class="side-foot"><button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}Harness 设置${ico("chevron","trailing")}</button></div>`;
+    </div><nav class="side-foot" aria-label="工作台管理">${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}
+    <button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}编程工具设置<small class="foot-count">${data.harnesses.filter(h => h.available).length} 可用</small></button></nav>`;
   if (sidebar.lastHTML === html) return;
   sidebar.lastHTML = html; sidebar.innerHTML = html;
   $(".sidenav-scroll").scrollTop = scroll;
   if (focus?.act) [...sidebar.querySelectorAll("[data-act]")].find(b => b.dataset.act === focus.act && b.dataset.id === focus.id)?.focus({preventScroll:true});
 }
 function renderHeader() {
-  const online = data.harnesses.filter(h => h.available).length;
   const section = page === "chat" ? projectName(projectId) : "工作台";
   const title = page === "chat" ? (thread?.title || "新对话") : titles[page];
   $("#bar").innerHTML = `${collapsed ? iconBtn("collapse","fold","展开侧边栏") : ""}<div class="breadcrumbs">
     ${ico(page === "chat" && projectId ? "folder" : "chat")}<span>${e(section)}</span><span class="slash">/</span>
-    <strong class="truncate">${e(title)}</strong></div>
-    <button class="availability" data-act="settings" title="查看 Harness 配置"><i class="dot ${online ? "" : "off"}"></i>${online} 个 Harness 可用</button>`;
+    <strong class="truncate">${e(title)}</strong></div>`;
 }
 async function refresh() {
   const revision = ++refreshVersion;
@@ -129,15 +128,15 @@ function changePage(target) {
 }
 function composer() {
   return `<div class="composer"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div>
-    <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，@ 分配给 Agent，/ 选择 Skill…"></textarea>
+    <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，输入 @ 选择 Agent，/ 调用技能…"></textarea>
     <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div></div>`;
 }
 function renderChat(incoming = new Set()) {
   if (!threadId) {
-    $("#surface").innerHTML = `<div class="welcome-scroll"><section class="welcome">${mark("hero-mark")}
-      <h1>开始一段新对话</h1><div class="context-line"><button class="context-btn" data-act="choose-project" title="选择工作目录">
+    $("#surface").innerHTML = `<div class="welcome-scroll"><section class="welcome">
+      <h1>${projectId ? "在项目中开始对话" : "今天想做什么？"}</h1><div class="context-line"><button class="context-btn" data-act="choose-project" title="选择工作目录">
         ${ico(projectId ? "folder" : "chat")}${e(projectName(projectId))}${ico("down")}</button><span>·</span><span>${projectId ? "在此项目目录中工作" : "使用单独的工作目录"}</span></div>
-      ${composer()}<div class="quick-start">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
+      ${composer()}<div class="quick-start" aria-label="常用指令">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
   } else {
     $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><button class="jump-latest secondary" data-act="latest" hidden>回到最新 ↓</button><div class="compose-inner">
       ${composer()}<div class="composer-hint">Enter 发送 · Shift + Enter 换行</div></div></div>`;
@@ -213,7 +212,7 @@ function updateComposer() {
   const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
     <button class="chip-btn" data-act="choose-perm" ${recipientId || (home && !home.builtin) ? 'disabled title="本轮使用接收者的已配置权限"' : 'title="切换权限方案"'}>${ico("shield")}${e(modeName(receiver && !receiver.builtin ? receiver.permission : recipientId ? protocol(profile(receiver?.harnessId)?.adapter)?.modes[0]?.id : permission))}${ico("down","down")}</button>
-    <button class="chip-btn" data-act="choose-skill" title="选择 Skill">${ico("skill")}Skill</button>
+    <button class="chip-btn" data-act="choose-skill" title="选择技能（/）">${ico("skill")}技能</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
   const bar = $("#composer-bar");
@@ -304,7 +303,7 @@ function pick(type, anchor) {
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
     p.available ? p.model || protocol(p.adapter).name : "未找到可执行文件","base:" + p.id === defaultAgentId)).join("") +
     data.agents.filter(a => !a.builtin && a.enabled).map(a => menuItem("use-agent",a.id,"user",a.name,profile(a.harnessId).name + " · " + a.remit,a.id === defaultAgentId)).join("") + '<hr class="menu-divider">' +
-    menuItem("settings","","settings","配置 Harness"));
+    menuItem("settings","","settings","配置编程工具"));
   if (type === "choose-perm") {
     pop(type, anchor, protocol(h.adapter).modes.map(mode => menuItem("use-perm",mode.id,"shield",mode.name,mode.detail,permission === mode.id)).join(""));
   }

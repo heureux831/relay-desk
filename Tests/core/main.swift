@@ -112,7 +112,7 @@ func exercise(_ base: URL, resources: URL) throws {
     try desk.send(input); let claude = try wait(thread)
     let cross = try lastCall()
     try check(claude.string("body") == "完整回复" && cross.string("prompt").contains("初始问题") &&
-              (cross["args"] as! [String]).contains("Read,Glob,Grep"), "跨 Harness 上下文及 Claude 去重")
+              (cross["args"] as! [String]).contains("Read,Glob,Grep"), "跨编程工具上下文及 Claude 去重")
     try desk.send(input); _ = try wait(thread)
     try check((try lastCall()["args"] as! [String]).contains("--resume"), "Claude 原生续聊")
     let independent = try desk.send(["text": "独立", "harnessId": "stdio", "permission": "own"])

@@ -6,10 +6,16 @@ const vm = require("node:vm");
 const page = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../../Resources/ui/view.js"), "utf8"), page);
 
-test("首次启动选择已安装的 Harness，后续沿用用户选择", () => {
+test("首次启动选择已安装的编程工具，后续沿用用户选择", () => {
   const profiles = [{id:"codex", available:false}, {id:"gemini", available:true}];
   assert.equal(page.defaultHarness(profiles, ""), "gemini");
   assert.equal(page.defaultHarness(profiles, "codex"), "codex");
+});
+
+test("工具列表优先展示可用命令，保留每组顺序和原始配置", () => {
+  const tools = [{id:"c",available:false},{id:"a",available:true},{id:"b",available:true}];
+  assert.deepEqual(Array.from(page.toolProfiles(tools), p => p.id), ["a","b","c"]);
+  assert.equal(tools[0].id, "c");
 });
 
 test("文本、代码和链接标签都经过转义", () => {

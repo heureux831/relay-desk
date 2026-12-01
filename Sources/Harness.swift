@@ -44,7 +44,7 @@ enum Adapter: String, CaseIterable {
     func validatedTools(_ requested: [String]?, mode: String) throws -> [String]? {
         try LaunchPlan.validate(adapter: rawValue, permission: mode)
         guard let requested else { return toolNames(mode) }
-        guard let supported = toolNames(mode) else { throw DeskError("此 Harness 仅支持原生权限方案，无法指定工具白名单。") }
+        guard let supported = toolNames(mode) else { throw DeskError("此编程工具仅支持原生权限方案，无法指定工具白名单。") }
         guard Set(requested).isSubset(of: Set(supported)) else { throw DeskError("工具不在当前模式的可用范围内。") }
         if self == .copilot && requested.isEmpty {
             throw DeskError("Copilot 至少需要选择一个工具。")
@@ -91,7 +91,7 @@ struct LaunchPlan {
 
     static func validate(adapter: String, permission: String) throws {
         guard Adapter(rawValue: adapter)?.modes.contains(where: { $0["id"] == permission }) == true else {
-            throw DeskError("当前 Harness 不支持所选权限方案。")
+            throw DeskError("当前编程工具不支持所选权限方案。")
         }
     }
 
@@ -101,7 +101,7 @@ struct LaunchPlan {
         guard let kind = Adapter(rawValue: adapter) else { throw DeskError("未知协议。") }
         let effectiveTools = try kind.validatedTools(requestedTools, mode: permission)
         guard let url = Self.locate(profile.string("executable")) else {
-            throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在 Harness 设置中填写命令或绝对路径。")
+            throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在编程工具设置中填写命令或绝对路径。")
         }
         executable = url
         let model = profile.string("model")

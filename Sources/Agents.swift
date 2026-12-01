@@ -46,7 +46,7 @@ extension Workspace {
         let id = input.string("id").nonempty ?? identifier()
         if !input.string("id").isEmpty {
             guard try !db.first("SELECT builtin FROM agents WHERE id=?", [id]).flag("builtin") else {
-                throw DeskError("基础 Agent 随 Harness 配置更新。")
+                throw DeskError("基础 Agent 随编程工具配置更新。")
             }
         }
         try db.execute("""

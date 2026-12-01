@@ -44,13 +44,15 @@ await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") =
 click('[data-act="agent-toggle"]');
 await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") === "true","重新启用");
 click('[data-act="settings"]');
+if (el(".page-title h1")?.textContent !== "编程工具设置" || !el(".tool-list .tool-row [aria-label]")) throw Error("工具设置标题和行操作");
+if (!el('nav[aria-label="工作台操作"] [data-act="search"]') || !el('nav[aria-label="工作台管理"] [data-act="settings"]')) throw Error("侧栏分组");
 click('[data-act="harness-new"]');
 fill('[name="name"]', "本地回显");
 el('[name="adapter"]').value = "stdio";
 el('[name="adapter"]').dispatchEvent(new Event("change", {bubbles: true}));
 fill('[name="executable"]', "/bin/cat");
 save();
-await until(() => buttonWithText(".card", "本地回显"), "保存自定义 Harness");
+await until(() => buttonWithText(".card", "本地回显"), "保存自定义编程工具");
 click('[data-act="project-chat"]');
 click('[data-act="choose-harness"]');
 buttonWithText("#popover button", "本地回显").click();
@@ -114,4 +116,4 @@ if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 3) thro
 click('[data-act="collapse"]');
 if (!el("#app.collapsed")) throw Error("收起侧栏");
 click('[data-act="collapse"]');
-return "PASS  原生窗口、项目树、独立对话、Harness 设置、斜杠 Skill、权限、搜索、插件、自动任务";
+return "PASS  原生窗口、项目树、独立对话、编程工具设置、斜杠 Skill、权限、搜索、插件、自动任务";

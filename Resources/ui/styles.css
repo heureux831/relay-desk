@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --bg: #fbfaf7; --side: #f0f0ea; --paper: #fffefa; --ink: #292e29;
+  --bg: #fcfcfa; --side: #f3f4f0; --paper: #ffffff; --ink: #292e29;
   --muted: #697068; --faint: #81867c; --line: #dedfd6; --soft: #f2f3ed;
   --green: #275641; --green-deep: #244b3b; --green-soft: #e2ebde; --gold: #8b662d;
   --red: #a04735; --mono: "SF Mono", "IBM Plex Mono", Menlo, monospace;
@@ -21,18 +21,15 @@ svg { flex: none; vertical-align: middle }
 .mark { display: inline-grid; place-items: center; flex: none; background: #28533e; border-radius: 8px; box-shadow: inset 0 0 0 1px #1a392919 }
 .mark svg { width: 63%; height: 63% }
 .mark.small { width: 31px; height: 31px }
-.mark.hero-mark { width: 52px; height: 52px; border-radius: 14px; box-shadow: inset 0 0 0 1px #19372733, 0 2px 4px #2c4d3815 }
 #app { display: grid; grid-template-columns: 244px minmax(0,1fr); height: 100vh; height: 100dvh }
 #sidebar { display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--side); border-right: 1px solid #dcddd3; padding-top: 36px }
-.brand-row { display: flex; align-items: center; gap: 10px; margin: 9px 16px 22px 19px }
+.brand-row { display: flex; align-items: center; gap: 10px; margin: 8px 16px 16px 19px }
 .wordmark { font-size: 20px; font-weight: 650; letter-spacing: -.9px; line-height: 1 }
 .icon-btn { display: inline-grid; place-items: center; width: 29px; height: 29px; border-radius: 7px; color: var(--muted); flex: none }
 .icon-btn:hover { background: #dfe2d8; color: var(--ink) }
 .push { margin-left: auto }
-.new-chat { border-radius: 8px; background: var(--green-deep); color: #f5faf3; display: flex; align-items: center; gap: 10px; margin: 0 13px 13px; padding: 9px 11px; min-height: 37px; font-weight: 570; text-align: left }
-.new-chat:hover, .primary:hover { background: #36694e }
+.primary:hover { background: #36694e }
 kbd { font: 10.5px var(--mono); color: var(--faint); letter-spacing: -.5px; white-space: nowrap }
-.new-chat kbd { color: #d1dfd0; margin-left: auto; border: 1px solid #91ae954c; padding: 2px 4px; border-radius: 4px }
 .nav { padding: 0 10px 13px; border-bottom: 1px solid var(--line) }
 .nav-item, .side-foot button { width: 100%; display: flex; align-items: center; gap: 12px; font-size: 13px; padding: 8px 12px; border-radius: 7px; text-align: left; color: #41483f; min-height: 35px }
 .nav-item:hover, .side-foot button:hover, .tree-row:hover { background: #e6e8df }
@@ -58,6 +55,16 @@ kbd { font: 10.5px var(--mono); color: var(--faint); letter-spacing: -.5px; whit
 .open-project { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 12px); margin: 6px; padding: 8px; border: 1px dashed #c5cbbf; border-radius: 7px; color: var(--muted); font-size: 12px }
 .open-project:hover { background: #e7ebe1; border-color: #8c9b87 }
 .side-foot { border-top: 1px solid var(--line); padding: 9px 10px 12px }
+.new-chat { font-weight: 620; color: var(--ink) }
+.foot-count { margin-left: auto; font-size: 10px; color: var(--muted) }
+.tool-list { border: 1px solid var(--line); background: var(--paper); border-radius: 12px; overflow: hidden }
+.tool-list .tool-row { display: flex; align-items: center; gap: 13px; border: 0; border-radius: 0; box-shadow: none; padding: 13px 16px }
+.tool-row + .tool-row { border-top: 1px solid var(--line) }
+.tool-row .card-text { flex: 1; min-width: 0 }
+.tool-row .card-text p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.tool-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap }
+.agent-group { margin-top: 20px }
+.agent-group h2 { color: var(--muted); font-size: 13px; margin: 0 0 8px }
 .side-foot .trailing { margin-left: auto; width: 13px; height: 13px; color: var(--faint) }
 .dot { display: inline-block; width: 7px; height: 7px; background: #6a9477; border-radius: 50%; flex: none }
 .dot.off { background: #b8aa8d }
@@ -68,8 +75,6 @@ main { min-width: 0; display: flex; flex-direction: column; min-height: 0 }
 .breadcrumbs strong { font-weight: 560; color: #343a33 }
 .breadcrumbs .slash { color: #b9bcb1 }
 .breadcrumbs .icon { width: 15px; height: 15px }
-.availability { margin-left: auto; flex: none; display: flex; align-items: center; gap: 7px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 20px; color: #647061; font: 11px/1.5 -apple-system, "PingFang SC", sans-serif; background: #f6f7f1 }
-.availability:hover { background: var(--green-soft) }
 #surface { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden }
 .welcome-scroll { flex: 1; display: grid; overflow-y: auto; align-items: safe center; padding: 46px clamp(26px,5vw,84px) 65px }
 .welcome { width: 100%; max-width: 730px; margin: auto }
@@ -97,8 +102,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .skill-tags { display: flex; flex-wrap: wrap; gap: 5px }
 .skill-tag { display: inline-flex; align-items: center; gap: 5px; color: #456443; background: #eaf1e5; border: 1px solid #d5e2cf; border-radius: 5px; padding: 2px 6px; font: 11px/1.45 var(--mono); margin-bottom: 6px }
 .skill-tag .icon { width: 11px; height: 11px }
-.quick-start { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin-top: 14px }
-.starter { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7f7f1; display: flex; gap: 9px; align-items: center; text-align: left; color: #50574d; font-size: 12px; font-weight: 550 }
+.quick-start { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px }
+.starter { padding: 4px 10px 4px 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); display: flex; gap: 6px; align-items: center; text-align: left; color: #50574d; font-size: 12px; font-weight: 550 }
 .starter:hover { background: #eff2e9; border-color: #bdcbb7 }
 .mini-tile { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: #e5ebdf; color: #527552; flex: none }
 .mini-tile.gold { background: #f1e8d8; color: #947043 }
@@ -220,7 +225,6 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 }
 @media (max-height: 650px) {
   .welcome-scroll { padding-top: 26px; padding-bottom: 28px }
-  .mark.hero-mark { width: 41px; height: 41px; border-radius: 11px }
   .welcome h1 { margin-top: 10px }
   .dialog { max-height: 86vh }
 }

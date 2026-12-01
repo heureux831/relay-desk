@@ -14,7 +14,7 @@ function renderUsage() {
   const threads = data.threads.filter(t => !usageFilters.projectId || (t.projectId || "@solo") === usageFilters.projectId);
   const filters = `<label>起始日期<input type="date" name="from" value="${e(usageFilters.from)}"></label>
     <label>结束日期<input type="date" name="until" value="${e(usageFilters.until)}"></label>
-    ${usageSelect("harnessId","Harness",pairs(data.harnesses))}${usageSelect("agentId","Agent",pairs(data.agents))}
+    ${usageSelect("harnessId","编程工具",pairs(data.harnesses))}${usageSelect("agentId","Agent",pairs(data.agents))}
     ${usageSelect("projectId","项目",[["@solo","独立对话"],...pairs(data.projects)])}${usageSelect("threadId","对话",threads.map(t => [t.id,t.title]))}`;
   if (!$("#usage-filters")) {
     $("#surface").innerHTML = `<div class="page-scroll"><section class="page"><div class="page-title"><div><h1>用量</h1><p>按运行记录查看耗时和 CLI 返回的 Token。</p></div></div>
@@ -59,7 +59,7 @@ async function showRun(id) {
   if (rev !== detailRevision || nav !== navVersion || page !== "usage") return;
   const a = r.agentSnapshot ? JSON.parse(r.agentSnapshot) : {};
   const detail = (label,val) => `<dt>${e(label)}</dt><dd>${e(val)}</dd>`;
-  const items = [ ["执行者",r.agentName || "历史记录未提供"],["Harness",r.harness],["模型",a.model || "CLI 默认或未知"],
+  const items = [ ["执行者",r.agentName || "历史记录未提供"],["编程工具",r.harness],["模型",a.model || "CLI 默认或未知"],
     ["职责",a.remit || (a.builtin ? "无角色" : "未记录")],["工作边界",a.boundary || "—"],
     ["权限",modeName(r.permission)],["工具",Array.isArray(a.tools) ? a.tools.join("、") || "无" : "按原生模式"],
     ["启动审批",a.approval === "confirm" ? "已允许本轮" : a.approval === "direct" ? "直接运行" : "未知"],

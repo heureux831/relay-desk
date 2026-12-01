@@ -9,7 +9,7 @@
 | 参考 | 值得借鉴的细节 | 在 Relay Desk 中的用法 |
 | --- | --- | --- |
 | shadcn/ui 的 Command 和 Sidebar | 搜索框、结果组、空状态各有位置。侧栏把固定头部、可滚动内容和底部操作分开。 | ⌘K 打开时显示最近对话，输入后显示标题、正文命中片段和项目名。搜索、任务、插件始终可见，只有项目和会话列表滚动。[Command 示例](https://ui.shadcn.com/docs/components/radix/command) · [Sidebar 示例](https://ui.shadcn.com/docs/components/radix/sidebar) |
-| GitHub Primer 的 ActionList | 一行可以有前置图标、主标签和独立的末尾操作。列表明确区分单选和多选。 | 项目名称用于展开，行尾 `+` 单独新建对话。Harness 和权限单选，已选项显示勾。Skill 可以选择多项并显示为可移除标签。键盘焦点用轮廓表示，已选状态用勾表示。[Primer ActionList](https://primer.style/product/components/action-list/) |
+| GitHub Primer 的 ActionList | 一行可以有前置图标、主标签和独立的末尾操作。列表明确区分单选和多选。 | 项目名称用于展开，行尾 `+` 单独新建对话。编程工具和权限单选，已选项显示勾。Skill 可以选择多项并显示为可移除标签。键盘焦点用轮廓表示，已选状态用勾表示。[Primer ActionList](https://primer.style/product/components/action-list/) |
 | Telegram Web A 的消息列表和页面切换 | 更新历史前记住一条消息及其屏幕位置，更新后用位置差修正滚动。切换动画结束时会核对当前页面标识。 | 用户向上读日志时保留原文位置。连续点击 A、B、C 三个会话，最终只能由 C 更新界面和焦点。Telegram Web A 的源码采用 GPLv3，这里借鉴交互规则。[消息锚点源码](https://github.com/Ajaxy/telegram-tt/blob/6002824b6532f3d913997ce496d9ab5f9b86bc22/src/components/middle/MessageList.tsx#L1191-L1192) · [切换源码](https://github.com/Ajaxy/telegram-tt/blob/6002824b6532f3d913997ce496d9ab5f9b86bc22/src/components/ui/Transition.tsx#L282) · [项目许可](https://github.com/Ajaxy/telegram-tt) |
 
 ## 组件和样式如何接入
@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | 搜索和编辑弹窗 | 原生 `<dialog>` | 由 `modal()` 调用 `showModal()`，由关闭或取消事件统一收尾。搜索框获得初始焦点。取消时回到触发控件，通过搜索打开会话时则将焦点交给新会话。WebKit 自 Safari 15.4 支持模态对话框。[WebKit 原生 Dialog](https://webkit.org/blog/12209/introducing-the-dialog-element/) · [WAI 模态焦点规则](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) |
 | ⌘K 结果与 `/` 候选项 | `@github/combobox-nav` | 可绑定到 `input` 或 `textarea`。给结果列表和每个 `role="option"` 唯一 ID，打开时 `start()`，关闭时 `stop()`，替换输入节点前 `destroy()`。以 `combobox-commit` 作为选择入口，设置 `tabInsertsSuggestions: false` 保留 Tab 导航。SQLite 搜索、筛选和处理过期响应继续由应用负责。[用法与选项](https://github.com/github/combobox-nav/tree/v3.0.2#readme) · [WAI Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) |
-| Harness、权限、Skill 浮层 | `@floating-ui/dom` | 替换 `pop()` 里的空间估算。输入框下方空间不足时用 `flip()` 翻到上方，`shift()` 留出窗口边距。仅在浮层打开时启动 `autoUpdate()`。关闭、换会话或触发按钮被重绘时调用它返回的清理函数。长列表在浮层内滚动。[翻转](https://floating-ui.com/docs/flip) · [边缘避让](https://floating-ui.com/docs/shift) · [定位生命周期](https://floating-ui.com/docs/autoupdate) |
+| 编程工具、权限、Skill 浮层 | `@floating-ui/dom` | 替换 `pop()` 里的空间估算。输入框下方空间不足时用 `flip()` 翻到上方，`shift()` 留出窗口边距。仅在浮层打开时启动 `autoUpdate()`。关闭、换会话或触发按钮被重绘时调用它返回的清理函数。长列表在浮层内滚动。[翻转](https://floating-ui.com/docs/flip) · [边缘避让](https://floating-ui.com/docs/shift) · [定位生命周期](https://floating-ui.com/docs/autoupdate) |
 | 通用操作图标 | Lucide Static | 在 `ico()` 的现有调用处接入搜索、文件夹、时钟、箭头等实际使用的 SVG。图标按钮保留中文可访问名称，装饰图标对读屏隐藏。发布时随资源附上 Lucide 及所用 Feather 衍生图标的许可。[静态资源](https://lucide.dev/guide/static) · [图标许可](https://lucide.dev/license) |
 | 设置、插件和任务表单 | Basecoat 作为成套样式候选 | 提供普通 HTML 的 Command、Combobox 和表单样式，可按组件加载脚本，预编译文件也可本地分发。适合先选一个设置表单试装，观察它的全局样式是否影响输入框。若采用它的 Combobox，让该组件独占本控件的键盘与弹层事件。[安装与加载顺序](https://basecoatui.com/installation/) · [Combobox 示例](https://basecoatui.com/components/combobox/) |
 
@@ -50,7 +50,7 @@
 | 建议提交顺序 | 单元测试 | 原生 WKWebView 集成验收 |
 | --- | --- | --- |
 | 1. 搜索弹窗和 Skill 候选 | 逆序返回两次搜索，只接受最新结果。输入法组字时按 Enter 保留候选，选定 Skill 的事件只处理一次。 | ⌘K 打开后输入框有焦点，方向键导航，Esc 回到原控件。输入 `/` 选中 Skill 后草稿仍在，未发送消息。用 VoiceOver 检查当前候选可读。 |
-| 2. 浮层定位、图标和表单 | 校验选中值、停用原因和按钮名称。确认旧浮层关闭后定位订阅已释放。 | 在最小窗口 745 × 530、长列表和窗口缩放下操作，最后一个选项可达。仅用键盘可完成切换 Harness、权限和保存表单。 |
+| 2. 浮层定位、图标和表单 | 校验选中值、停用原因和按钮名称。确认旧浮层关闭后定位订阅已释放。 | 在最小窗口 745 × 530、长列表和窗口缩放下操作，最后一个选项可达。仅用键盘可完成切换编程工具、权限和保存表单。 |
 | 3. 消息锚点和动效 | 同一消息 ID 收到多次更新只入场一次。减少动态效果时直接进入最终状态。旧会话的完成回调无法改动新会话。 | 模拟 100 次流式更新。停在底部能看到末尾，向上阅读时同一行漂移目标 ≤ 2 CSS px。连续切换会话后可立即在最后一个会话输入。 |
 
 每个功能分别运行 `./test.sh` 和 `./test.sh --desktop`，通过后提交。DOM 和状态用例放在现有前端测试旁，窗口级操作放进 `flow.js`。发布前用最低支持的 WebKit 和当前系统各走一遍搜索、浮层与流式阅读流程。[测试入口](../test.sh) · [前端单测](../Tests/desktop/view.test.cjs) · [原生窗口用例](../Tests/desktop/flow.js)

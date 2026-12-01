@@ -12,16 +12,16 @@
 ./run.sh
 ```
 
-1. 点「新建对话」开始独立聊天，或打开项目文件夹，点项目旁的 **＋**。输入框左下选择这个对话的默认 Agent。每份 Harness 配置都自带一个无角色 Agent。
-2. 在「Agent → 任命 Agent」中描述岗位，检查草案里的职责、边界、Harness、工具和启动审批，保存后即可使用。输入 **@** 搜索岗位，选中后输入框上方会显示本轮接收者。
+1. 点「新建对话」开始独立聊天，或打开项目文件夹，点项目旁的 **＋**。输入框左下选择这个对话的默认 Agent。每份编程工具配置都自带一个无角色 Agent。
+2. 在「Agent → 任命 Agent」中描述岗位，检查草案里的职责、边界、编程工具、工具和启动审批，保存后即可使用。输入 **@** 搜索岗位，选中后输入框上方会显示本轮接收者。
 3. 输入 **/** 或点 **Skill** 附加技能。按 **Enter** 发送，**Shift + Enter** 换行。「每轮启动前确认」会先展示目录和工具；拒绝后保留草稿。完成 @ 派单后，下轮普通消息回到默认 Agent。
-4. 用 **⌘K** 搜索标题和正文。侧栏「用量」可按日期、Harness、Agent、项目和对话筛选，点一条运行查看当时的角色、权限、耗时和 CLI 报告的 Token，再跳到原消息。缺失值标为未提供，单价试算单独显示。
+4. 用 **⌘K** 搜索标题和正文。侧栏「用量」可按日期、编程工具、Agent、项目和对话筛选，点一条运行查看当时的角色、权限、耗时和 CLI 报告的 Token，再跳到原消息。缺失值标为未提供，单价试算单独显示。
 
-## 配置 Harness
+## 配置编程工具
 
-打开左下角「Harness 设置」或按 **⌘,**。每个配置独立保存 CLI 命令和可选模型，也可以为同一种 CLI 建立多份配置。绿色状态表示可执行文件已找到。模型账号、额度和登录由各 CLI 管理。
+打开左下角「编程工具设置」或按 **⌘,**。每个配置独立保存 CLI 命令和可选模型，也可以为同一种 CLI 建立多份配置。绿色状态表示可执行文件已找到。模型账号、额度和登录由各 CLI 管理。
 
-| Harness | 默认命令 | 输入框可选的执行方式 |
+| 编程工具 | 默认命令 | 输入框可选的执行方式 |
 | --- | --- | --- |
 | Codex | `codex` | 只读沙箱、工作区写入沙箱 |
 | Claude Code | `claude` | 读取和搜索工具，或增加编辑、写入工具 |
@@ -33,17 +33,17 @@
 
 如果从 Finder 启动后找不到命令，可在设置中填写终端里 `command -v 命令名` 显示的绝对路径。使用 `agent` 命令的 Cursor 安装也可在此指定。自定义命令的启动参数每行一个，按字面值传给程序。从终端启动 `./run.sh` 会将该终端环境传给 CLI。
 
-Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。其余协议显示原生模式控制的范围。角色、职责和授权范围相同的连续运行可用原生会话 ID 续聊。切换 Harness、模型、权限或 Skill 组合时，工作台会把最近的用户和助手消息交给新进程，上限为 60 条、60,000 个字符。本地保存完整聊天记录。自定义命令每轮使用这种历史传递方式。
+Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。其余协议显示原生模式控制的范围。角色、职责和授权范围相同的连续运行可用原生会话 ID 续聊。切换编程工具、模型、权限或 Skill 组合时，工作台会把最近的用户和助手消息交给新进程，上限为 60 条、60,000 个字符。本地保存完整聊天记录。自定义命令每轮使用这种历史传递方式。
 
 ## Skills 和插件
 
-工作台读取个人及项目目录里的 `SKILL.md`，包括 `.agents/skills` 和各 Harness 的技能目录。随应用提供的「开发工作流」插件包含项目梳理、改动审阅和任务规划三个 Skills。
+工作台读取个人及项目目录里的 `SKILL.md`，包括 `.agents/skills` 和各编程工具的技能目录。随应用提供的「开发工作流」插件包含项目梳理、改动审阅和任务规划三个 Skills。
 
-在「插件」中选择「导入插件」，可导入单个 Skill 目录或包含 `skills/<名称>/SKILL.md` 的本地插件包。支持读取 `plugin.json`、`.codex-plugin/plugin.json` 和 `.claude-plugin/plugin.json` 中的名称、描述。插件开关控制其技能是否出现在 Relay Desk 的选择器中。选中的技能正文和资源目录会一同交给本轮 Harness。当前插件入口支持 Skill 包。
+在「插件」中选择「导入插件」，可导入单个 Skill 目录或包含 `skills/<名称>/SKILL.md` 的本地插件包。支持读取 `plugin.json`、`.codex-plugin/plugin.json` 和 `.claude-plugin/plugin.json` 中的名称、描述。插件开关控制其技能是否出现在 Relay Desk 的选择器中。选中的技能正文和资源目录会一同交给本轮编程工具。当前插件入口支持 Skill 包。
 
 ## 自动任务和数据
 
-在「自动任务」里设置指令、项目、Harness、权限和本机时间。支持每小时、每天及周一至周五，可暂停、立即执行和查看上次记录。到点时会创建一段新对话。**调度器随应用运行**，退出期间错过的同一任务在下次打开时合并补跑一次。
+在「自动任务」里设置指令、项目、编程工具、权限和本机时间。支持每小时、每天及周一至周五，可暂停、立即执行和查看上次记录。到点时会创建一段新对话。**调度器随应用运行**，退出期间错过的同一任务在下次打开时合并补跑一次。
 
 会话、项目、插件配置和任务日程保存于 `~/Library/Application Support/Relay Desk/workspace.sqlite3`。独立聊天的工作目录位于同级 `workspaces/<会话 ID>/`，项目聊天直接使用选定的文件夹。模型请求由选中的 CLI 发送给其配置的服务。
 
@@ -57,7 +57,7 @@ Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。�
 ./test.sh --installed  # 加测已安装的 Codex、Claude Code、Gemini CLI
 ```
 
-六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。同时安装 Codex 和 Claude 时，`--installed` 也会从原生窗口发起跨 Harness 派单，验证工具实际放行与拒绝，再启动第二个进程检查用量和历史。每次推送和拉取请求都会在 GitHub Actions 中运行单元、集成和原生窗口测试。
+六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。同时安装 Codex 和 Claude 时，`--installed` 也会从原生窗口发起跨编程工具派单，验证工具实际放行与拒绝，再启动第二个进程检查用量和历史。每次推送和拉取请求都会在 GitHub Actions 中运行单元、集成和原生窗口测试。
 
 ## 大版本构建
 
@@ -67,6 +67,6 @@ Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。�
 
 ## 设计与协议参考
 
-工作台借鉴了 T3 Code 的本地多 Harness 组织方式及 Codex 的项目会话交互。[T3 Code](https://github.com/pingdotgg/t3code) · [Codex 桌面功能](https://developers.openai.com/codex/app/features)
+工作台借鉴了 T3 Code 的本地多编程工具组织方式及 Codex 的项目会话交互。[T3 Code](https://github.com/pingdotgg/t3code) · [Codex 桌面功能](https://developers.openai.com/codex/app/features)
 
 各适配器使用官方的非交互接口。[Codex](https://developers.openai.com/codex/noninteractive) · [Claude Code](https://code.claude.com/docs/en/headless) · [Gemini CLI](https://geminicli.com/docs/cli/headless/) · [OpenCode](https://opencode.ai/docs/cli/commands) · [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference) · [Cursor Agent](https://prod.cursor.com/docs/cli/reference/output-format)

@@ -34,6 +34,9 @@ const paths = {
   play: '<path d="m7 4 13 8-13 8z"/>', trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',
   branch: '<circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 7v10m0-3c6 0 10-1 10-5"/>'
 };
+function toolProfiles(profiles) {
+  return [...profiles.filter(p => p.available), ...profiles.filter(p => !p.available)];
+}
 function ico(name, cls = "") {
   return `<svg class="icon ${e(cls)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }
@@ -163,6 +166,6 @@ function costEstimate(run, adapter, inputRate, outputRate) {
 
 function recipientIssue(agent, harness) {
   if (!agent?.enabled) return {message:"接收者已停用。请选择其他 Agent，或重新启用。",action:"agents",label:"管理 Agent"};
-  if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"settings",label:"配置 Harness"};
+  if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"settings",label:"配置编程工具"};
   return null;
 }

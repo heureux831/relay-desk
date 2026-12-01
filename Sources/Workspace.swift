@@ -139,13 +139,13 @@ final class Workspace {
     }
 
     func saveHarness(_ input: Record) throws {
-        let name = try input.required("name", "请填写 Harness 名称。")
+        let name = try input.required("name", "请填写编程工具名称。")
         let command = try input.required("executable", "请填写可执行命令。")
         let adapter = input.string("adapter")
         guard Adapter(rawValue: adapter) != nil else { throw DeskError("未知的适配协议。") }
         let id = input.string("id").isEmpty ? identifier() : input.string("id")
         if let old = try db.rows("SELECT adapter FROM harnesses WHERE id=?", [id]).first,
-           old.string("adapter") != adapter { throw DeskError("已有 Harness 的协议不可更改，请新增配置。") }
+           old.string("adapter") != adapter { throw DeskError("已有编程工具的协议不可更改，请新增配置。") }
         let args = adapter == "stdio" ? (input["arguments"] as? [String] ?? []) : []
         try db.transaction {
             try db.execute("""
@@ -274,7 +274,7 @@ final class Workspace {
             status = "failed"
             if message.isEmpty {
                 message = [out.diagnostic, run.stderr].first(where: { !$0.isEmpty }) ??
-                    (code == 0 ? "Harness 未返回内容，请检查协议和模型配置。" : "Harness 退出，状态码 \(code)。")
+                    (code == 0 ? "编程工具未返回内容，请检查协议和模型配置。" : "编程工具退出，状态码 \(code)。")
             }
             if out.adapter == "gemini", code == 55, run.stderr.localizedCaseInsensitiveContains("trust") {
                 message = "Gemini CLI 尚未信任这个工作目录。确认目录内容后，可在输入框的权限菜单选择「信任目录 · 计划」或「信任目录 · 编辑」，再发送消息。"

@@ -157,7 +157,7 @@ final class DeskDelegate: NSObject, NSApplicationDelegate {
         }
         let appMenu = menu("Relay Desk")
         appMenu.addItem(withTitle: "关于 Relay Desk", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        route(appMenu, "Harness 设置…", ",", "settings")
+        route(appMenu, "编程工具设置…", ",", "settings")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "隐藏 Relay Desk", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "退出 Relay Desk", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
