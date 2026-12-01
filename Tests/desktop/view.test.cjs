@@ -72,3 +72,16 @@ test("接收者停用、命令缺失和已就绪分别指向正确入口", () =>
   assert.equal(page.recipientIssue({enabled:true},{available:false,executable:"missing"}).action,"settings");
   assert.equal(page.recipientIssue({enabled:true},{available:true}),null);
 });
+
+test("发送回执保留后写的草稿和新选项，已消费的单轮配置复位", () => {
+  const sent = {text:"已提交",recipientId:"A",useMemory:false,skills:[{id:"one"}],permission:"read"};
+  const next = {text:"下一条",recipientId:"B",useMemory:false,skills:[{id:"one"},{id:"two"}],permission:"edit"};
+  const remaining = page.draftAfterSend(next,sent);
+  assert.equal(remaining.text,"下一条");
+  assert.equal(remaining.recipientId,"B");
+  assert.equal(remaining.permission,"edit");
+  assert.equal(remaining.useMemory,true);
+  assert.deepEqual(Array.from(remaining.skills,s => s.id),["two"]);
+  const unchanged = page.draftAfterSend(sent,sent);
+  assert.equal(unchanged.text,""); assert.equal(unchanged.recipientId,""); assert.equal(unchanged.skills.length,0);
+});

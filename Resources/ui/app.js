@@ -35,6 +35,21 @@ function saveDraft() {
   } else drafts[draftKey()] = {text: input.value, useMemory, harnessId, defaultAgentId, recipientId, permission, skills: selectedSkills};
   setPref("drafts", drafts);
 }
+function settleSubmittedDraft(submission, destination = "") {
+  const {key, draft} = submission;
+  const visible = page === "chat" && draftKey() === key;
+  if (visible) saveDraft();
+  const current = drafts[key];
+  // A new draft can occupy the same project slot after the user navigates away.
+  if (!current || (!destination && JSON.stringify(current) !== JSON.stringify(draft))) return;
+  delete drafts[key];
+  if (destination) drafts[destination] = draftAfterSend(current,draft);
+  else if (visible) {
+    $("#prompt").value = ""; selectedSkills = []; recipientId = ""; useMemory = true;
+    adjustInput(); updateComposer();
+  }
+  setPref("drafts",drafts);
+}
 function restoreDraft() {
   const draft = drafts[draftKey()] || {};
   useMemory = draft.useMemory !== false;
@@ -112,17 +127,24 @@ function startDraft(project = "") {
   if (project) { closedProjects.delete(project); setPref("closedProjects", [...closedProjects]); }
   restoreDraft(); renderNav(); renderHeader(); renderChat(); $("#prompt").focus();
 }
-async function openThread(id, submitted = false) {
+async function openThread(id, submission = null) {
   if (!id) return;
   saveDraft(); const rev = ++navVersion; closeModal(); hidePop();
-  const record = await call("thread", {id});
+  let record;
+  try { record = await call("thread", {id}); }
+  finally {
+    if (submission) settleSubmittedDraft(submission,record && rev === navVersion ? id : "");
+  }
   if (rev !== navVersion) return;
   const same = page === "chat" && threadId === id && !!$("#messages");
   page = "chat"; threadId = id; thread = record; projectId = record.projectId || "";
   closedProjects.delete(projectId); setPref("closedProjects", [...closedProjects]);
   restoreDraft(); renderNav(); renderHeader();
-  const incoming = submitted ? new Set(record.messages.slice(-2).map(m => m.id)) : new Set();
-  if (same) { renderMessages(false,null,incoming); updateComposer(); }
+  const incoming = submission ? new Set(record.messages.slice(-2).map(m => m.id)) : new Set();
+  if (same) {
+    if (submission) { $("#prompt").value = drafts[id]?.text || ""; adjustInput(); }
+    renderMessages(false,null,incoming); updateComposer();
+  }
   else renderChat(incoming);
   $("#prompt").focus({preventScroll:true});
 }
@@ -235,7 +257,9 @@ function updateComposer() {
 async function send() {
   const input = $("#prompt"), text = input?.value.trim();
   if (!text || sending || busy() || deliveryIssue()) return;
+  saveDraft();
   const revision = navVersion, key = draftKey();
+  const submission = {key,draft:drafts[key]};
   const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, useMemory, skills: selectedSkills.map(s => s.id)};
   sending = true; hidePop(); updateComposer();
   try {
@@ -246,13 +270,8 @@ async function send() {
       id = await call("approval.resolve",{id:ticket.approvalId,allow});
       if (!allow) { toast("已取消启动，草稿已保留"); return; }
     }
-    delete drafts[key]; setPref("drafts", drafts);
-    if (revision === navVersion && page === "chat") {
-      // Opening a thread normally saves the current draft. This one has just been submitted.
-      input.value = ""; useMemory = true; selectedSkills = []; recipientId = "";
-      await openThread(id,true);
-      if (threadId === id) $("#prompt")?.focus();
-    }
+    if (revision === navVersion && page === "chat") await openThread(id,submission);
+    else settleSubmittedDraft(submission);
     await refresh();
   } finally { sending = false; updateComposer(); }
 }

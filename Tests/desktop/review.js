@@ -94,6 +94,36 @@ try {
   if (document.activeElement!==prompt) throw Error("搜索取消焦点");
 } finally { call=original; delayed.forEach(x=>x.resolve()); }
 newChat(); click("choose-harness"); all("#popover button").find(b=>b.textContent.includes("本地回显")).click();
+let acceptSend, releaseRecord, created, delayRecord = true;
+try {
+  call = async (action, input = {}) => {
+    const result = await original(action,input);
+    if (action === "send") { created = result; await new Promise(ok => { acceptSend = ok; }); }
+    if (action === "thread" && delayRecord && input.id === created) {
+      delayRecord = false;
+      await new Promise(ok => { releaseRecord = ok; });
+    }
+    return result;
+  };
+  fill(el("#prompt"),"第一条已提交消息"); click("send");
+  await wait(()=>acceptSend,"已发送，等待窗口回执");
+  fill(el("#prompt"),"回执期间输入"); acceptSend();
+  await wait(()=>releaseRecord,"等待新会话读取");
+  fill(el("#prompt"),"会话加载期间补充的下一条"); releaseRecord();
+  await wait(()=>threadId === created && !sending,"打开真实的新会话");
+  if (el("#prompt").value !== "会话加载期间补充的下一条") throw Error("新会话覆盖在途草稿");
+  const firstThread = created;
+  newChat(); if (el("#prompt").value) throw Error("已转入会话的草稿留在项目空白页");
+  acceptSend = null;
+  fill(el("#prompt"),"另一条已发送消息"); click("send");
+  await wait(()=>acceptSend,"另一个回执");
+  newChat(); fill(el("#prompt"),"新页面自己的草稿"); click("plugins"); acceptSend();
+  await wait(()=>!sending,"导航后收到旧回执"); newChat();
+  if (el("#prompt").value !== "新页面自己的草稿") throw Error("旧回执清除了新草稿");
+  await openThread(firstThread);
+  if (el("#prompt").value !== "会话加载期间补充的下一条") throw Error("回到会话后草稿丢失");
+} finally { call=original; acceptSend?.(); releaseRecord?.(); }
+newChat();
 fill(el("#prompt"),"[测试链接](https://example.invalid/relay-audit)"); click("send");
 await wait(()=>el(".assistant [data-act=open-link]") && !btn("stop"),"可复制的回复");
 el(".assistant [data-act=copy]").click(); el(".assistant [data-act=open-link]").click();

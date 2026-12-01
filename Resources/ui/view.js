@@ -149,6 +149,16 @@ function firstAppearance(seen, key, incoming, reducedMotion) {
   return first && incoming && !reducedMotion;
 }
 
+function draftAfterSend(current, sent) {
+  const usedSkills = new Set(sent.skills.map(skill => skill.id));
+  return {...current,
+    text: current.text === sent.text ? "" : current.text,
+    recipientId: current.recipientId === sent.recipientId ? "" : current.recipientId,
+    useMemory: current.useMemory === sent.useMemory ? true : current.useMemory,
+    skills: current.skills.filter(skill => !usedSkills.has(skill.id))
+  };
+}
+
 function inlineTrigger(text, caret) {
   const match = /(?:^|[\s，。！？、])([@/])([^\s@/，。！？、]*)$/.exec(text.slice(0,caret));
   return match ? {kind:match[1],query:match[2],start:caret-match[2].length-1} : null;
