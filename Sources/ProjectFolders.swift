@@ -25,6 +25,18 @@ extension Workspace {
         }
     }
 
+    func projectsWithFolders() throws -> [Record] {
+        var extras: [String:[String]] = [:]
+        for row in try db.rows("SELECT projectId,path FROM project_folders ORDER BY rowid") {
+            extras[row.string("projectId"),default:[]].append(row.string("path"))
+        }
+        return try db.rows("SELECT * FROM projects ORDER BY rowid DESC").map { row in
+            var project = row
+            project["folders"] = [row.string("path")] + (extras[row.string("id")] ?? [])
+            return project
+        }
+    }
+
     func projectPaths(_ id: String) throws -> [String] {
         if id.isEmpty { return [] }
         let primary = try db.first("SELECT path FROM projects WHERE id=?", [id]).string("path")

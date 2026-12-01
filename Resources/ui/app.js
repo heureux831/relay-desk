@@ -76,10 +76,11 @@ function threadRow(t) {
 }
 function renderNav() {
   $("#app").classList.toggle("collapsed", collapsed);
-  const solo = data.threads.filter(t => !t.projectId);
+  const grouped = threadsByProject(data.threads);
+  const solo = grouped.get("") || [];
   const groups = data.projects.map(project => {
     const open = !closedProjects.has(project.id);
-    const threads = data.threads.filter(t => t.projectId === project.id);
+    const threads = grouped.get(project.id) || [];
     return `<div class="project-row"><button class="tree-row" data-act="project-toggle" data-id="${e(project.id)}" aria-expanded="${open}" title="${e(project.path)}">
       ${ico("chevron","chev " + (open ? "open" : ""))}${ico("folder")}<span class="truncate">${e(project.name)}</span></button>
       <button class="icon-btn" data-act="project-chat" data-id="${e(project.id)}" aria-label="在 ${e(project.name)} 新建对话" title="在项目中新建对话">${ico("plus")}</button>

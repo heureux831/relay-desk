@@ -85,3 +85,11 @@ test("发送回执保留后写的草稿和新选项，已消费的单轮配置�
   const unchanged = page.draftAfterSend(sent,sent);
   assert.equal(unchanged.text,""); assert.equal(unchanged.recipientId,""); assert.equal(unchanged.skills.length,0);
 });
+
+test("侧栏按项目分组，独立对话与同项目的最近消息顺序保持一致", () => {
+  const rows = [{id:"a",projectId:"one"},{id:"b",projectId:null},{id:"c",projectId:"two"},{id:"d",projectId:"one"},{id:"e"}];
+  const groups = page.threadsByProject(rows);
+  assert.deepEqual(Array.from(groups.get(""),r => r.id),["b","e"]);
+  assert.deepEqual(Array.from(groups.get("one"),r => r.id),["a","d"]);
+  assert.equal(groups.get("two")[0].id,"c");
+});

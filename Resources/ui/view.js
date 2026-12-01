@@ -36,6 +36,15 @@ const paths = {
   play: '<path d="m7 4 13 8-13 8z"/>', trash: '<path d="M3 6h18M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/>',
   branch: '<circle cx="7" cy="5" r="2"/><circle cx="7" cy="19" r="2"/><circle cx="17" cy="7" r="2"/><path d="M7 7v10m0-3c6 0 10-1 10-5"/>'
 };
+function threadsByProject(threads) {
+  const groups = new Map();
+  for (const row of threads) {
+    const id = row.projectId || "";
+    if (!groups.has(id)) groups.set(id,[]);
+    groups.get(id).push(row);
+  }
+  return groups;
+}
 function toolProfiles(profiles) {
   return [...profiles.filter(p => p.available), ...profiles.filter(p => !p.available)];
 }

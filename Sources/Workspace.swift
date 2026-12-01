@@ -69,11 +69,7 @@ final class Workspace {
             return result
         }
         return [
-            "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC").map { row -> Record in
-                var project = row
-                project["folders"] = try projectPaths(row.string("id"))
-                return project
-            },
+            "projects": try projectsWithFolders(),
             "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
             "agents": try agents(), "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)

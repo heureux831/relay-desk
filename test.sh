@@ -17,6 +17,7 @@ suite core "${core[@]}"
 suite agents "${core[@]}"
 suite usage "${core[@]}"
 suite automation "${core[@]}" Sources/Automation.swift
+suite context "${core[@]}" Sources/Automation.swift Sources/Actions.swift
 node --test Tests/desktop/view.test.cjs
 if [[ "${1:-}" == "--installed" || "${1:-}" == "--desktop" ]]; then
   xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "${core[@]}" Sources/Automation.swift Sources/Actions.swift Sources/Desktop.swift Tests/desktop/main.swift -o build/desktop-tests
