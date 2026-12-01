@@ -1,0 +1,22 @@
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const page = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, "../../Resources/ui/view.js"), "utf8"), page);
+
+test("文本、代码和链接标签都经过转义", () => {
+  const html = page.markdown('# 标题\n- **事项**\n\n\x60\x60\x60js\n<img src=x>\n\x60\x60\x60\n[网页](https://example.com/?a=1&b=2)');
+  assert.match(html, /<h2>标题<\/h2>/);
+  assert.match(html, /<li><strong>事项<\/strong><\/li>/);
+  assert.match(html, /<pre><code>&lt;img src=x&gt;/);
+  assert.match(html, /data-act="open-link"/);
+  assert.doesNotMatch(html, /<img|a=1&b/);
+  assert.doesNotMatch(page.markdown("[链接](javascript:alert)"), /<a /);
+});
+
+test("每个消息独立关闭列表和未闭合的代码块", () => {
+  assert.equal(page.markdown("1. a\n2. b\nc"), "<ol><li>a</li><li>b</li></ol><p>c</p>");
+  assert.equal(page.markdown("\x60\x60\x60\n1 < 3"), "<pre><code>1 &lt; 3</code></pre>");
+});

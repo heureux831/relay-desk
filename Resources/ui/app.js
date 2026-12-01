@@ -1,0 +1,409 @@
+"use strict";
+
+let data = {harnesses: [], projects: [], threads: [], plugins: [], tasks: [], running: []};
+let page = "chat", threadId = "", projectId = "", thread = null;
+let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
+let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
+let popType = "", popAnchor = null, skillList = [], searchList = [], searchIndex = 0, modalReturn = null;
+let collapsed = readPref("collapsed", false);
+const closedProjects = new Set(readPref("closedProjects", []));
+const drafts = readPref("drafts", {});
+const profile = id => data.harnesses.find(h => h.id === id);
+const projectName = id => data.projects.find(p => p.id === id)?.name || "独立对话";
+const preferredHarness = () => profile(readPref("harness", "codex"))?.id || data.harnesses[0]?.id || "codex";
+const draftKey = () => threadId || "draft:" + projectId;
+const busy = () => Boolean(threadId && data.running.includes(threadId));
+const titles = {tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};
+const starters = [
+  {name: "梳理项目", icon: "map", color: "", prompt: "请梳理这个项目的入口、主要模块和数据流。"},
+  {name: "审阅改动", icon: "review", color: "gold", prompt: "请审阅当前工作区的改动，指出可能的回归和遗漏的边界条件。"},
+  {name: "拆解任务", icon: "plan", color: "blue", prompt: "帮我把下面的需求拆成可以逐步验收的实现计划：\n"}
+];
+
+function saveDraft() {
+  const input = $("#prompt");
+  if (!input || page !== "chat") return;
+  const defaultMode = profile(harnessId)?.adapter === "stdio" ? "own" : "read";
+  if (!threadId && !input.value && !selectedSkills.length && harnessId === preferredHarness() && permission === defaultMode) {
+    delete drafts[draftKey()];
+  } else drafts[draftKey()] = {text: input.value, harnessId, permission, skills: selectedSkills};
+  setPref("drafts", drafts);
+}
+function restoreDraft() {
+  const draft = drafts[draftKey()] || {};
+  harnessId = profile(draft.harnessId)?.id || profile(thread?.harnessId)?.id || preferredHarness();
+  permission = draft.permission || thread?.permission || "read";
+  normalizePermission();
+  selectedSkills = draft.skills || [];
+}
+function normalizePermission() {
+  if (profile(harnessId)?.adapter === "stdio") permission = "own";
+  else if (!["read","edit"].includes(permission)) permission = "read";
+}
+function navItem(pageName, icon, label, key = "") {
+  return `<button class="nav-item ${page === pageName ? "active" : ""}" data-act="${pageName}">${ico(icon)}<span>${label}</span>${key ? "<kbd>" + key + "</kbd>" : ""}</button>`;
+}
+function threadRow(t) {
+  const live = data.running.includes(t.id);
+  return `<button class="tree-row ${page === "chat" && t.id === threadId ? "selected" : ""}" data-act="thread" data-id="${e(t.id)}" title="${e(t.title)}">
+    ${ico("chat")}<span class="truncate">${e(t.title)}</span>${live ? '<i class="dot live" title="运行中"></i>' : ""}</button>`;
+}
+function renderNav() {
+  $("#app").classList.toggle("collapsed", collapsed);
+  const solo = data.threads.filter(t => !t.projectId);
+  const groups = data.projects.map(project => {
+    const open = !closedProjects.has(project.id);
+    const threads = data.threads.filter(t => t.projectId === project.id);
+    return `<div class="project-row"><button class="tree-row" data-act="project-toggle" data-id="${e(project.id)}" aria-expanded="${open}" title="${e(project.path)}">
+      ${ico("chevron","chev " + (open ? "open" : ""))}${ico("folder")}<span class="truncate">${e(project.name)}</span></button>
+      <button class="icon-btn" data-act="project-chat" data-id="${e(project.id)}" aria-label="在 ${e(project.name)} 新建对话" title="在项目中新建对话">${ico("plus")}</button></div>
+      ${open ? `<div class="subtree">${threads.map(threadRow).join("") || `<button class="tree-row" data-act="project-chat" data-id="${e(project.id)}">新建项目对话</button>`}</div>` : ""}`;
+  }).join("");
+  const scroll = $(".sidenav-scroll")?.scrollTop || 0;
+  $("#sidebar").innerHTML = `<div class="brand-row">${mark("small")}<span class="wordmark">Relay Desk</span>${iconBtn("collapse","fold","收起侧边栏","push")}</div>
+    <button class="new-chat" data-act="new">${ico("new")}<span>新建对话</span><kbd>⌘ N</kbd></button>
+    <nav class="nav">${navItem("search","search","搜索对话","⌘ K")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}</nav>
+    <div class="sidenav-scroll"><div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
+      ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
+      <div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
+    </div><div class="side-foot"><button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}Harness 设置${ico("chevron","trailing")}</button></div>`;
+  $(".sidenav-scroll").scrollTop = scroll;
+}
+function renderHeader() {
+  const online = data.harnesses.filter(h => h.available).length;
+  const section = page === "chat" ? projectName(projectId) : "工作台";
+  const title = page === "chat" ? (thread?.title || "新对话") : titles[page];
+  $("#bar").innerHTML = `${collapsed ? iconBtn("collapse","fold","展开侧边栏") : ""}<div class="breadcrumbs">
+    ${ico(page === "chat" && projectId ? "folder" : "chat")}<span>${e(section)}</span><span class="slash">/</span>
+    <strong class="truncate">${e(title)}</strong></div>
+    <button class="availability" data-act="settings" title="查看 Harness 配置"><i class="dot ${online ? "" : "off"}"></i>${online} 个 Harness 可用</button>`;
+}
+async function refresh() {
+  const revision = ++refreshVersion;
+  const snapshot = await call("state");
+  if (revision !== refreshVersion) return;
+  data = snapshot;
+  renderNav(); renderHeader();
+  if (page !== "chat") {
+    const scroll = $(".page-scroll")?.scrollTop || 0;
+    renderLibrary(); $(".page-scroll").scrollTop = scroll;
+  } else updateComposer();
+}
+function startDraft(project = "") {
+  saveDraft(); navVersion++; closeModal(); hidePop();
+  page = "chat"; threadId = ""; projectId = project; thread = null;
+  if (project) { closedProjects.delete(project); setPref("closedProjects", [...closedProjects]); }
+  restoreDraft(); renderNav(); renderHeader(); renderChat();
+}
+async function openThread(id) {
+  if (!id) return;
+  saveDraft(); const rev = ++navVersion; closeModal(); hidePop();
+  const record = await call("thread", {id});
+  if (rev !== navVersion) return;
+  page = "chat"; threadId = id; thread = record; projectId = record.projectId || "";
+  closedProjects.delete(projectId); setPref("closedProjects", [...closedProjects]);
+  restoreDraft(); renderNav(); renderHeader(); renderChat();
+}
+function changePage(target) {
+  saveDraft(); navVersion++; closeModal(); hidePop();
+  page = target; renderNav(); renderHeader(); renderLibrary();
+}
+function composer() {
+  return `<div class="composer"><div id="skill-tags" class="skill-tags"></div>
+    <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，或输入 / 选择 Skill…"></textarea>
+    <div class="composer-bar" id="composer-bar"></div></div>`;
+}
+function renderChat() {
+  if (!threadId) {
+    $("#surface").innerHTML = `<div class="welcome-scroll"><section class="welcome">${mark("hero-mark")}
+      <h1>开始一段新对话</h1><div class="context-line"><button class="context-btn" data-act="choose-project" title="选择工作目录">
+        ${ico(projectId ? "folder" : "chat")}${e(projectName(projectId))}${ico("down")}</button><span>·</span><span>${projectId ? "在此项目目录中工作" : "使用单独的工作目录"}</span></div>
+      ${composer()}<div class="quick-start">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
+  } else {
+    $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><div class="compose-inner">
+      ${composer()}<div class="composer-hint">Enter 发送 · Shift + Enter 换行</div></div></div>`;
+    renderMessages(true);
+  }
+  $("#prompt").value = drafts[draftKey()]?.text || "";
+  adjustInput(); updateComposer();
+}
+function messageHTML(m) {
+  const user = m.role === "user";
+  const open = m.activity?.length ? `<details><summary>${m.activity.length} 项执行活动</summary><div class="trace">${m.activity.map(e).join("\n")}</div></details>` : "";
+  let status = "";
+  if (m.status === "running") status = '<div class="status"><i class="dot live"></i> 正在运行…</div>';
+  if (m.status === "failed" || m.status === "stopped") status = `<div class="status ${m.status === "failed" ? "error" : ""}">${e(m.error || (m.status === "failed" ? "运行失败" : "已停止"))}</div>`;
+  return `<article class="message ${user ? "user" : "assistant"}" data-message="${m.id}"><div class="msg-meta">
+    <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.harness)}</strong>
+    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e(perms[m.permission])}</span>` : ""}
+    <button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
+    ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
+    ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
+}
+function renderMessages(forceScroll = false, only = null) {
+  const list = $("#messages"), scroll = $(".thread-scroll");
+  if (!list || !thread) return;
+  const follow = forceScroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 64;
+  const expanded = new Set($$(".message details[open]").map(el => el.closest("[data-message]").dataset.message));
+  const existing = only && list.querySelector('[data-message="' + only.id + '"]');
+  if (existing) existing.outerHTML = messageHTML(only);
+  else list.innerHTML = thread.messages.map(messageHTML).join("");
+  for (const id of expanded) {
+    const details = list.querySelector('[data-message="' + id + '"] details');
+    if (details) details.open = true;
+  }
+  if (follow) scroll.scrollTop = scroll.scrollHeight;
+}
+function adjustInput() {
+  const area = $("#prompt");
+  if (area) { area.style.height = "auto"; area.style.height = Math.min(175,area.scrollHeight + 1) + "px"; }
+}
+function updateComposer() {
+  if (!$("#composer-bar")) return;
+  const h = profile(harnessId);
+  $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
+  $("#composer-bar").innerHTML = `<button class="chip-btn primary-chip" data-act="choose-harness" title="切换 Harness">
+    ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(h?.name || "Harness")}</span>${ico("down","down")}</button><span class="sep"></span>
+    <button class="chip-btn" data-act="choose-perm" title="切换权限方案">${ico("shield")}${e(perms[permission])}${ico("down","down")}</button>
+    <button class="chip-btn" data-act="choose-skill" title="选择 Skill">${ico("skill")}Skill</button>
+    ${busy() ? `<button class="send-btn stop" data-act="stop" aria-label="停止运行" title="停止运行">${ico("stop")}</button>` :
+      `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
+}
+async function send() {
+  const input = $("#prompt"), text = input?.value.trim();
+  if (!text || sending || busy()) return;
+  const revision = navVersion, key = draftKey();
+  const request = {threadId, projectId, harnessId, permission, text, skills: selectedSkills.map(s => s.id)};
+  sending = true; hidePop(); updateComposer();
+  try {
+    const id = await call("send", request);
+    delete drafts[key]; setPref("drafts", drafts);
+    if (revision === navVersion && page === "chat") {
+      // Opening a thread normally saves the current draft. This one has just been submitted.
+      input.value = ""; selectedSkills = [];
+      await openThread(id);
+      if (threadId === id) $("#prompt")?.focus();
+    }
+    await refresh();
+  } finally { sending = false; updateComposer(); }
+}
+
+function hidePop() { popVersion++; popType = ""; popAnchor = null; $("#popover").hidden = true; }
+function pop(type, anchor, html) {
+  popType = type; popAnchor = anchor;
+  const box = $("#popover");
+  box.innerHTML = html; box.hidden = false;
+  const rect = anchor.getBoundingClientRect();
+  box.style.left = Math.max(8, Math.min(rect.left, innerWidth - box.offsetWidth - 8)) + "px";
+  const below = innerHeight - rect.bottom - 12;
+  const top = below >= Math.min(box.offsetHeight, 190) ? rect.bottom + 5 : Math.max(8, rect.top - box.offsetHeight - 5);
+  box.style.top = Math.min(top, innerHeight - box.offsetHeight - 8) + "px";
+}
+function menuItem(action, id, icon, title, detail = "", chosen = false) {
+  return `<button class="menu-item ${chosen ? "chosen" : ""}" data-act="${action}" data-id="${e(id)}">${ico(icon)}
+    <span class="item-main"><strong>${e(title)}</strong>${detail ? `<small>${e(detail)}</small>` : ""}</span>${chosen ? ico("check") : ""}</button>`;
+}
+function pick(type, anchor) {
+  if (popType === type) { hidePop(); return; }
+  hidePop();
+  const h = profile(harnessId);
+  if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
+    p.available ? p.model || protocols[p.adapter] : "未找到可执行文件",p.id === harnessId)).join("") + '<hr class="menu-divider">' +
+    menuItem("settings","","settings","配置 Harness"));
+  if (type === "choose-perm") {
+    const notes = h.adapter === "claude" ? {read: "仅开放读取和搜索工具", edit: "开放读取、编辑和写入工具"} :
+      {read: "使用 Codex 只读沙箱", edit: "使用 Codex 工作区写入沙箱"};
+    notes.own = "由自定义命令管理文件和工具权限";
+    pop(type, anchor, (h.adapter === "stdio" ? ["own"] : ["read","edit"]).map(value => menuItem("use-perm",value,"shield",perms[value],notes[value],permission === value)).join(""));
+  }
+  if (type === "choose-project") pop(type, anchor, menuItem("project-chat","","chat","独立对话","",!projectId) +
+    data.projects.map(p => menuItem("project-chat",p.id,"folder",p.name,p.path,p.id === projectId)).join("") +
+    '<hr class="menu-divider">' + menuItem("project-add","","plus","打开项目文件夹"));
+}
+async function chooseSkills(anchor, query = "", slash = false) {
+  hidePop(); const version = popVersion;
+  const skills = await call("skills", {projectId});
+  if (version !== popVersion || page !== "chat" || !anchor.isConnected) return;
+  skillList = skills;
+  pop("choose-skill", anchor, `<input class="filter" id="skill-filter" aria-label="筛选 Skill" placeholder="搜索 Skill…" value="${e(query)}"><div id="skill-options"></div>`);
+  drawSkills(query);
+  // Reposition after filling the list.
+  const rect = anchor.getBoundingClientRect(), box = $("#popover");
+  if (rect.bottom + box.offsetHeight + 7 > innerHeight) box.style.top = Math.max(8,rect.top - box.offsetHeight - 5) + "px";
+  if (!slash) $("#skill-filter").focus();
+}
+function drawSkills(query) {
+  const term = query.toLocaleLowerCase();
+  const options = skillList.filter(s => (s.name + " " + s.detail + " " + s.source).toLocaleLowerCase().includes(term));
+  $("#skill-options").innerHTML = options.map(s => menuItem("use-skill",s.id,"skill",s.name,
+    s.source + (s.detail ? " · " + s.detail : ""),selectedSkills.some(p => p.id === s.id))).join("") || '<div class="no-results">没有匹配的 Skill</div>';
+}
+function modal(html, wide = false) {
+  hidePop();
+  if ($("#overlay").hidden) modalReturn = document.activeElement;
+  $("#overlay").innerHTML = `<section class="dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="dialog-title">${html}</section>`;
+  $("#overlay").hidden = false;
+  ($("#overlay [autofocus]") || $("#overlay input") || $("#overlay button"))?.focus();
+}
+function closeModal() {
+  searchVersion++;
+  if (!$("#overlay").hidden) {
+    $("#overlay").hidden = true; $("#overlay").innerHTML = "";
+    if (modalReturn?.isConnected) modalReturn.focus();
+    modalReturn = null;
+  }
+}
+function highlight(value, query) {
+  const text = String(value || ""), at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
+  if (!query || at < 0) return e(text);
+  return e(text.slice(0,at)) + "<mark>" + e(text.slice(at,at+query.length)) + "</mark>" + e(text.slice(at+query.length));
+}
+function searchDialog() {
+  modal(`<div class="find-box">${ico("search")}<input id="find" placeholder="搜索标题或消息内容…" aria-label="搜索对话" autofocus>
+    ${iconBtn("close","close","关闭搜索")}</div><div class="search-hint" id="dialog-title">最近对话</div><div class="results" id="results"></div>`, true);
+  searchList = []; void searchFor("").catch(report);
+}
+async function searchFor(query) {
+  const revision = ++searchVersion;
+  const rows = await call("search", {query});
+  if (revision !== searchVersion || !$("#results")) return;
+  searchList = rows; searchIndex = 0;
+  $("#dialog-title").textContent = query ? "匹配的对话" : "最近对话";
+  $("#results").innerHTML = rows.map((row,i) => `<button class="result ${i ? "" : "current"}" data-act="thread" data-id="${e(row.id)}">${ico("chat")}
+    <span class="result-main"><strong>${highlight(row.title,query)}</strong><small>${highlight(row.snippet,query)}</small></span><span class="source">${e(row.projectName || "独立对话")}</span></button>`).join("") ||
+    `<div class="no-results">${query ? "没有匹配的对话" : "还没有会话记录"}</div>`;
+}
+async function addProject() {
+  const id = await call("project.add");
+  if (id) { await refresh(); startDraft(id); }
+}
+async function act(action, id, element) {
+  if (!action.startsWith("choose-") && !action.startsWith("use-")) hidePop();
+  switch (action) {
+    case "new": startDraft(); break;
+    case "project-chat": startDraft(id); break;
+    case "project-add": await addProject(); break;
+    case "project-toggle":
+      if (closedProjects.has(id)) closedProjects.delete(id); else closedProjects.add(id);
+      setPref("closedProjects", [...closedProjects]); renderNav(); break;
+    case "thread": await openThread(id); break;
+    case "collapse": collapsed = !collapsed; setPref("collapsed", collapsed); renderNav(); renderHeader(); break;
+    case "tasks": case "plugins": case "settings": changePage(action); break;
+    case "search": searchDialog(); break;
+    case "close": closeModal(); break;
+    case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;
+    case "choose-skill":
+      if (popType === action) hidePop(); else await chooseSkills(element);
+      break;
+    case "use-harness":
+      harnessId = id; setPref("harness", id); normalizePermission(); hidePop(); updateComposer(); saveDraft(); break;
+    case "use-perm": permission = id; hidePop(); updateComposer(); saveDraft(); break;
+    case "use-skill": {
+      const s = skillList.find(s => s.id === id);
+      if (!s) break;
+      if (selectedSkills.some(s => s.id === id)) selectedSkills = selectedSkills.filter(s => s.id !== id);
+      else selectedSkills = [...selectedSkills, {id: s.id, name: s.name}];
+      const input = $("#prompt");
+      input.value = input.value.replace(/(^|\s)\/[^\s/]*$/, "$1");
+      hidePop(); updateComposer(); adjustInput(); saveDraft(); input.focus(); break;
+    }
+    case "remove-skill": selectedSkills = selectedSkills.filter(s => s.id !== id); updateComposer(); saveDraft(); break;
+    case "starter": {
+      const input = $("#prompt"); input.value = starters[Number(id)].prompt; input.focus();
+      input.setSelectionRange(input.value.length,input.value.length); adjustInput(); updateComposer(); saveDraft(); break;
+    }
+    case "send": await send(); break;
+    case "stop": await call("stop", {id: threadId}); break;
+    case "copy": {
+      const message = thread?.messages.find(m => String(m.id) === id);
+      if (message && await call("copy", {text: message.body})) toast("已复制");
+      break;
+    }
+    case "open-link": await call("link.open", {url: element.dataset.url}); break;
+    default: await libraryAction(action,id);
+  }
+}
+document.addEventListener("click", event => {
+  if (event.target === $("#overlay")) { closeModal(); return; }
+  const button = event.target.closest("[data-act]");
+  if (button) {
+    event.preventDefault();
+    void act(button.dataset.act,button.dataset.id || "",button).catch(report);
+  } else if (!event.target.closest("#popover") && event.target !== $("#prompt")) hidePop();
+});
+document.addEventListener("input", event => {
+  const input = event.target;
+  if (input.id === "find") void searchFor(input.value).catch(report);
+  if (input.id === "skill-filter") drawSkills(input.value);
+  if (input.id !== "prompt") return;
+  adjustInput(); saveDraft();
+  const sendButton = $('.send-btn[data-act="send"]');
+  if (sendButton) sendButton.disabled = sending || !input.value.trim();
+  if (event.isComposing) return;
+  const match = /(?:^|\s)\/([^\s/]*)$/.exec(input.value);
+  if (match) {
+    if (popType === "choose-skill") { $("#skill-filter").value = match[1]; drawSkills(match[1]); }
+    else void chooseSkills($('[data-act="choose-skill"]'),match[1],true).catch(report);
+  } else hidePop();
+});
+document.addEventListener("submit", event => {
+  event.preventDefault();
+  if (event.target.matches("[data-kind]")) void submitForm(event.target).catch(report);
+});
+document.addEventListener("change", event => {
+  if (event.target.name === "adapter") updateHarnessFields();
+  if (["harnessId","cadence"].includes(event.target.name)) updateTaskFields();
+});
+document.addEventListener("keydown", event => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === "Escape") { if (popType) hidePop(); else closeModal(); return; }
+  if ((event.metaKey || event.ctrlKey) && ["k","n",","].includes(event.key.toLowerCase())) {
+    event.preventDefault();
+    const action = {k: "search", n: "new", ",": "settings"}[event.key.toLowerCase()];
+    void act(action,"",null).catch(report); return;
+  }
+  if (!$("#overlay").hidden && event.key === "Tab") {
+    const items = $$("#overlay input:not(:disabled), #overlay select:not(:disabled), #overlay textarea, #overlay button:not(:disabled)").filter(el => el.offsetWidth);
+    if (items.length && event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus(); }
+    else if (items.length && !event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
+  }
+  if (event.target.id === "find" && searchList.length) {
+    if (["ArrowDown","ArrowUp"].includes(event.key)) {
+      event.preventDefault(); searchIndex = (searchIndex + (event.key === "ArrowDown" ? 1 : -1) + searchList.length) % searchList.length;
+      $$(".result").forEach((el,i) => el.classList.toggle("current", i === searchIndex));
+      $(".result.current")?.scrollIntoView({block:"nearest"});
+    }
+    if (event.key === "Enter") { event.preventDefault(); void openThread(searchList[searchIndex].id).catch(report); }
+  }
+  if (event.key === "Enter" && popType === "choose-skill" && ["prompt","skill-filter"].includes(event.target.id) && !event.shiftKey) {
+    event.preventDefault(); $("#skill-options .menu-item")?.click(); return;
+  }
+  if (event.target.id === "prompt" && event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault(); void send().catch(report);
+  }
+});
+window.addEventListener("resize", hidePop);
+window.relayEvent = async (kind, payload) => {
+  try {
+    if (kind === "command") { await act(payload.name === "project" ? "project-add" : payload.name,"",null); return; }
+    if (kind === "notice") { toast(payload.message); return; }
+    if (kind === "state") { await refresh(); return; }
+    if (kind === "progress" && page === "chat" && payload.threadId === threadId && thread) {
+      const message = thread.messages.find(m => m.id === payload.id);
+      if (message) { Object.assign(message, {body: payload.body, activity: payload.activity}); renderMessages(false,message); }
+    }
+    if (kind === "finished") {
+      await refresh();
+      if (page === "chat" && threadId === payload.threadId) {
+        const revision = navVersion;
+        const record = await call("thread", {id: threadId});
+        if (revision === navVersion) { thread = record; renderMessages(); updateComposer(); }
+      }
+    }
+  } catch (err) { report(err); }
+};
+async function init() {
+  await refresh();
+  startDraft();
+}
+void init().catch(err => { $("#surface").textContent = "工作台加载失败：" + (err.message || err); });

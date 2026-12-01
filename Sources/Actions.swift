@@ -1,0 +1,25 @@
+import Foundation
+
+extension Workspace {
+    func perform(_ action: String, input: Record) throws -> Any {
+        switch action {
+        case "state": return try state()
+        case "thread": return try thread(input.string("id"))
+        case "search": return try search(input.string("query"))
+        case "skills": return try skills(project: input.string("projectId")).map(\.record)
+        case "send": return try send(input)
+        case "stop": stop(input.string("id"))
+        case "harness.save": try saveHarness(input)
+        case "plugin.toggle": try togglePlugin(input.string("id"), enabled: input.flag("enabled"))
+        case "plugin.skills":
+            let plugin = try db.first("SELECT * FROM plugins WHERE id=?", [input.string("id")])
+            return catalog.pluginSkills(at: URL(fileURLWithPath: plugin.string("path")), name: plugin.string("name")).map(\.record)
+        case "task.save": try saveTask(input)
+        case "task.toggle": try toggleTask(input)
+        case "task.run": return try runTask(input.string("id"))
+        case "task.delete": try db.execute("DELETE FROM tasks WHERE id=?", [input.string("id")])
+        default: throw DeskError("未知操作。")
+        }
+        return true
+    }
+}

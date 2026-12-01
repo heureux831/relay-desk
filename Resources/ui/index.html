@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Relay Desk</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="view.js"></script>
+  <script defer src="library.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar" aria-label="侧边栏"></aside>
+    <main>
+      <header id="bar"></header>
+      <div id="surface"></div>
+    </main>
+  </div>
+  <div id="overlay" hidden></div>
+  <div id="popover" hidden></div>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>
