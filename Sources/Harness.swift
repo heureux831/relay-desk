@@ -255,7 +255,7 @@ struct RunTranscript {
         case "tool_use": trace(event.string("tool_name"))
         case "error": diagnostic = event.string("message")
         case "result" where event.string("status") == "error":
-            failure = (event["error"] as? Record)?.string("message") ?? (diagnostic.isEmpty ? "Gemini CLI 执行失败。" : diagnostic)
+            failure = (event["error"] as? Record)?.string("message").nonempty ?? diagnostic.nonempty ?? "Gemini CLI 执行失败。"
         default: break
         }
     }
@@ -265,7 +265,7 @@ struct RunTranscript {
         switch type {
         case "thread.started": session = event.string("thread_id")
         case "error": diagnostic = event.string("message")
-        case "turn.failed": failure = (event["error"] as? Record)?.string("message") ?? "Codex 执行失败。"
+        case "turn.failed": failure = (event["error"] as? Record)?.string("message").nonempty ?? diagnostic.nonempty ?? "Codex 执行失败。"
         case "item.started", "item.updated", "item.completed":
             guard let item = event["item"] as? Record else { return }
             switch item.string("type") {

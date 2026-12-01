@@ -26,6 +26,10 @@ def emit(**event):
 if 'WAIT_FOR_STOP' in prompt:
     print('working', flush=True)
     time.sleep(60)
+elif 'PARTIAL_THEN_FAILED' in prompt:
+    emit(type='thread.started', thread_id='partial-session')
+    emit(type='item.completed', item={'type':'agent_message','text':'部分响应'})
+    emit(type='turn.failed', error={})
 elif 'FAIL_THIS_TURN' in prompt:
     emit(type='turn.failed', error={'message':'fixture failure'})
     sys.exit(2)
@@ -248,6 +252,11 @@ func exercise(_ base: URL, resources: URL) throws {
     print("PASS  unit · 记忆预算与优先级；integration · 实际输入、跨项目隔离、编辑、审批、逐轮关闭与原生续聊")
     let bad = try desk.send(["text": "FAIL_THIS_TURN", "harnessId": "codex", "permission": "read"])
     try check(try wait(bad).string("error") == "fixture failure", "执行失败详情")
+    let partialFailure = try desk.send(["text":"PARTIAL_THEN_FAILED","harnessId":"codex","permission":"read"])
+    let partialRow = try wait(partialFailure)
+    try check(partialRow.string("status") == "failed" && !partialRow.string("error").isEmpty &&
+        partialRow.string("body") == "部分响应" && desk.db.first("SELECT sessionId FROM threads WHERE id=?",[partialFailure]).string("sessionId").isEmpty,
+        "保留部分输出，零退出码不覆盖明确失败终态")
     let stop = try desk.send(["text": "WAIT_FOR_STOP", "harnessId": "stdio", "permission": "own"])
     try until { ((try desk.thread(stop)["messages"] as! [Record]).last?.string("body") ?? "").contains("working") }
     desk.stop(stop)

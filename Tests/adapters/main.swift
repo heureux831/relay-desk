@@ -52,6 +52,13 @@ let samples = [
             errorEvent: ["type":"result","is_error":true,"result":"offline"])
 ]
 
+for (adapter,event) in [("codex", ["type":"turn.failed","error":[:]] as Record),
+                        ("gemini", ["type":"result","status":"error","error":["message":""]] as Record)] {
+    var transcript = RunTranscript(adapter:adapter)
+    transcript.receive(try encoded(event))
+    guard !transcript.failure.isEmpty else { print("FAIL \(adapter) 终态错误缺少说明时仍需标记失败"); exit(1) }
+}
+
 signal(SIGPIPE, SIG_IGN)
 let files = FileManager.default
 let root = files.temporaryDirectory.appendingPathComponent("relay-adapter-" + identifier())
