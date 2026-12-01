@@ -2,13 +2,14 @@ import Darwin
 import Foundation
 
 enum Adapter: String, CaseIterable {
-    case codex, claude, gemini, stdio
+    case codex, claude, gemini, opencode, stdio
 
     var name: String {
         switch self {
         case .codex: return "Codex"
         case .claude: return "Claude Code"
         case .gemini: return "Gemini CLI"
+        case .opencode: return "OpenCode"
         case .stdio: return "标准输入 / 输出"
         }
     }
@@ -19,6 +20,7 @@ enum Adapter: String, CaseIterable {
         case .codex: choices = [("read","只读","Codex 只读沙箱"), ("edit","允许编辑","Codex 工作区写入沙箱")]
         case .claude: choices = [("read","只读","仅开放读取和搜索工具"), ("edit","允许编辑","开放读取、编辑和写入工具")]
         case .gemini: choices = [("plan","计划模式","Gemini 的 plan 审批模式"), ("edit","允许编辑","Gemini 的 auto_edit 审批模式")]
+        case .opencode: choices = [("plan","计划模式","使用 OpenCode 的 plan agent 和本机权限规则"), ("build","构建模式","使用 OpenCode 的 build agent 和本机权限规则")]
         case .stdio: choices = [("own","CLI 自管","由自定义命令管理文件和工具权限")]
         }
         return choices.map { ["id": $0.0, "name": $0.1, "detail": $0.2] }
@@ -30,6 +32,7 @@ struct LaunchPlan {
     let executable: URL
     let arguments: [String]
     let adapter: String
+    let priorSession: String
 
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
@@ -64,6 +67,7 @@ struct LaunchPlan {
 
     init(profile: Record, permission: String, session: String) throws {
         adapter = profile.string("adapter")
+        priorSession = session
         try Self.validate(adapter: adapter, permission: permission)
         guard let url = Self.locate(profile.string("executable")) else {
             throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在 Harness 设置中填写命令或绝对路径。")
@@ -91,6 +95,10 @@ struct LaunchPlan {
                     "--prompt", "Respond to the user request provided on standard input."]
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
+        case "opencode":
+            args = ["run", "--format", "json", "--agent", permission]
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["--session", session] }
         default:
             args = strings(profile.string("arguments"))
         }
@@ -104,6 +112,7 @@ struct RunTranscript {
     init(adapter: String) { self.adapter = adapter }
     private var committed = ""
     private var partial = ""
+    private var openCodePart = ""
     var text: String {
         if partial.isEmpty { return committed }
         return committed.isEmpty ? partial : committed + "\n\n" + partial
@@ -135,6 +144,25 @@ struct RunTranscript {
         case "codex": codex(event)
         case "claude": claude(event)
         case "gemini": gemini(event)
+        case "opencode": openCode(event)
+        default: break
+        }
+    }
+
+    private mutating func openCode(_ event: Record) {
+        if !event.string("sessionID").isEmpty { session = event.string("sessionID") }
+        let part = event["part"] as? Record ?? [:]
+        switch event.string("type") {
+        case "text":
+            let id = part.string("id")
+            if !id.isEmpty && openCodePart == id { committed += part.string("text") }
+            else { commit(part.string("text")) }
+            openCodePart = id
+        case "tool_use": trace((part["state"] as? Record)?.string("title").nonempty ?? part.string("tool"))
+        case "error":
+            let error = event["error"] as? Record ?? [:]
+            failure = (error["data"] as? Record)?.string("message").nonempty ?? error.string("message").nonempty ??
+                error.string("name").nonempty ?? "OpenCode 执行失败。"
         default: break
         }
     }
@@ -216,6 +244,7 @@ final class AgentRun {
     init(adapter: String) { transcript = RunTranscript(adapter: adapter) }
 
     func start(_ plan: LaunchPlan, directory: URL, prompt: String) throws {
+        transcript.session = plan.priorSession
         let input = Pipe(), output = Pipe(), errors = Pipe()
         process.executableURL = plan.executable
         process.arguments = plan.arguments

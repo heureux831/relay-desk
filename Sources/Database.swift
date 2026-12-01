@@ -3,6 +3,10 @@ import SQLite3
 
 typealias Record = [String: Any]
 
+extension String {
+    var nonempty: String? { isEmpty ? nil : self }
+}
+
 struct DeskError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }

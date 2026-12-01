@@ -13,6 +13,12 @@ struct Example {
 }
 let session = "846fe441-2b4d-4ba8-8baf-e93720cbf5a4"
 let samples = [
+    Example(adapter: "opencode", readOption: "plan", editOption: "build", resumeFlag: "--session",
+            events: [["type":"step_start","sessionID":session],
+                     ["type":"tool_use","sessionID":session,"part":["tool":"read","state":["status":"completed"]]],
+                     ["type":"text","sessionID":session,"part":["id":"part_1","type":"text","text":"Hello "]],
+                     ["type":"text","sessionID":session,"part":["id":"part_1","type":"text","text":"你好"]], ["type":"step_finish"]],
+            errorEvent: ["type":"error","error":["name":"APIError","data":["message":"offline"]]], read:"plan", edit:"build"),
     Example(adapter: "gemini", readOption: "plan", editOption: "auto_edit", resumeFlag: "--resume",
             events: [["type":"init","session_id":session], ["type":"message","role":"user","content":"ignore me"],
                      ["type":"tool_use","tool_name":"read_file"],
