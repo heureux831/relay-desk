@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 enum Adapter: String, CaseIterable {
-    case codex, claude, gemini, opencode, copilot, stdio
+    case codex, claude, gemini, opencode, copilot, cursor, stdio
 
     var name: String {
         switch self {
@@ -11,10 +11,11 @@ enum Adapter: String, CaseIterable {
         case .gemini: return "Gemini CLI"
         case .opencode: return "OpenCode"
         case .copilot: return "GitHub Copilot CLI"
+        case .cursor: return "Cursor Agent"
         case .stdio: return "标准输入 / 输出"
         }
     }
-    var executable: String { rawValue }
+    var executable: String { self == .cursor ? "cursor-agent" : rawValue }
     var modes: [[String: String]] {
         let choices: [(String, String, String)]
         switch self {
@@ -23,6 +24,8 @@ enum Adapter: String, CaseIterable {
         case .gemini: choices = [("plan","计划模式","Gemini 的 plan 审批模式"), ("edit","允许编辑","Gemini 的 auto_edit 审批模式")]
         case .opencode: choices = [("plan","计划模式","使用 OpenCode 的 plan agent 和本机权限规则"), ("build","构建模式","使用 OpenCode 的 build agent 和本机权限规则")]
         case .copilot: choices = [("read","只读","仅开放查看和搜索工具"), ("edit","允许编辑","增加创建和编辑文件的工具")]
+        case .cursor: choices = [("read","只读","Cursor Ask 模式"), ("plan","计划模式","Cursor Plan 模式"),
+                                 ("agent","Agent 模式","使用 Cursor 的默认工具和本机审批规则")]
         case .stdio: choices = [("own","CLI 自管","由自定义命令管理文件和工具权限")]
         }
         return choices.map { ["id": $0.0, "name": $0.1, "detail": $0.2] }
@@ -107,6 +110,11 @@ struct LaunchPlan {
                     "--allow-tool=" + (permission == "read" ? "read" : "read,write")]
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
+        case "cursor":
+            args = ["--print", "--output-format", "stream-json"]
+            if permission != "agent" { args += ["--mode", permission == "read" ? "ask" : "plan"] }
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["--resume", session] }
         default:
             args = strings(profile.string("arguments"))
         }
@@ -154,6 +162,12 @@ struct RunTranscript {
         case "gemini": gemini(event)
         case "opencode": openCode(event)
         case "copilot": copilot(event)
+        case "cursor":
+            if event.string("type") == "tool_call", let call = event["tool_call"] as? Record,
+               let name = call.keys.sorted().first, let tool = call[name] as? Record {
+                let path = (tool["args"] as? Record)?.string("path").nonempty
+                trace([name, path].compactMap { $0 }.joined(separator: " · "))
+            } else { claude(event) } // Cursor shares the system, assistant and result envelopes.
         default: break
         }
     }

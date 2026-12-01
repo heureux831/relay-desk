@@ -13,6 +13,12 @@ struct Example {
 }
 let session = "846fe441-2b4d-4ba8-8baf-e93720cbf5a4"
 let samples = [
+    Example(adapter: "cursor", readOption: "ask", editOption: "--print", resumeFlag: "--resume",
+            events: [["type":"system","subtype":"init","session_id":session],
+                     ["type":"tool_call","subtype":"started","tool_call":["readToolCall":["args":["path":"README.md"]]]],
+                     ["type":"assistant","message":["content":[["type":"text","text":"Hello 你好"]]]],
+                     ["type":"result","subtype":"success","result":"Hello 你好"]],
+            errorEvent: ["type":"result","is_error":true,"result":"offline"], edit:"agent"),
     Example(adapter: "copilot", readOption: "--available-tools=view,glob,grep", editOption: "--allow-tool=read,write", resumeFlag: "--resume",
             events: [["type":"session.start","data":["sessionId":session]], ["type":"tool.execution_start","data":["toolName":"view"]],
                      ["type":"assistant.message_delta","data":["deltaContent":"Hello "]],
@@ -67,6 +73,10 @@ for example in samples {
     precondition(first.arguments.contains(example.readOption) && !first.arguments.contains(session))
     precondition(next.arguments.contains(example.editOption) && next.arguments.contains(example.resumeFlag) && next.arguments.contains(session))
     precondition(first.arguments.contains("test-model"))
+    if example.adapter == "cursor" {
+        let planning = try LaunchPlan(profile: record, permission: "plan", session: "")
+        precondition(planning.arguments.contains("plan") && !next.arguments.contains("--mode") && !next.arguments.contains("--force"))
+    }
     let lines = try example.events.map(encoded)
     var stream = RunTranscript(adapter: example.adapter)
     lines.forEach { stream.receive($0) }
