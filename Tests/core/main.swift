@@ -237,6 +237,15 @@ let base = FileManager.default.temporaryDirectory.appendingPathComponent("relay-
 do {
     defer { try? FileManager.default.removeItem(at: base) }
     let resources = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+    let retryRoot = base.appendingPathComponent("retry")
+    let blockedFile = retryRoot.appendingPathComponent("workspace.sqlite3")
+    try FileManager.default.createDirectory(at:blockedFile,withIntermediateDirectories:true)
+    try check((try? Workspace(root:retryRoot,resources:resources,home:base)) == nil,"数据库无法打开时报告错误")
+    try FileManager.default.removeItem(at:blockedFile)
+    let retry = try Workspace(root:retryRoot,resources:resources,home:base)
+    try withExtendedLifetime(retry) {
+        try check((try? Workspace(root:retryRoot,resources:resources,home:base)) == nil,"正在使用的工作区继续保持独占")
+    }
     try exercise(base, resources: resources)
     let restarted = try Workspace(root: base.appendingPathComponent("data"), resources: resources, home: base)
     try check(try restarted.search("NeedleToken").count > 0, "重启后可搜索历史消息")

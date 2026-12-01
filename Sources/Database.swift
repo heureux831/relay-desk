@@ -132,7 +132,15 @@ final class Database {
             case let text as String:
                 result = text.withCString { sqlite3_bind_text(stmt, position, $0, Int32(text.utf8.count), transient) }
             case let number as NSNumber:
-                result = sqlite3_bind_double(stmt, position, number.doubleValue)
+                switch String(cString:number.objCType) {
+                case "f","d":
+                    result = sqlite3_bind_double(stmt, position, number.doubleValue)
+                case "Q" where number.uint64Value > UInt64(Int64.max):
+                    sqlite3_finalize(stmt)
+                    throw DeskError("整数超出 SQLite 可保存的范围。")
+                default:
+                    result = sqlite3_bind_int64(stmt, position, number.int64Value)
+                }
             case is NSNull:
                 result = sqlite3_bind_null(stmt, position)
             default:

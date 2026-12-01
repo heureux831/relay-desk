@@ -22,7 +22,7 @@ final class Workspace {
     let db: Database
     let catalog: SkillCatalog
     var consents: [String: PendingConsent] = [:]
-    private let lock: Int32
+    private let lock: FileHandle
     private var turns: [String: ActiveTurn] = [:]
     var notify: ((String, Record) -> Void)?
 
@@ -33,11 +33,11 @@ final class Workspace {
                                                 attributes: [.posixPermissions: 0o700])
         let fd = open(root.appendingPathComponent("workspace.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw DeskError("无法打开数据目录。") }
-        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
-            close(fd)
+        let lockFile = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        guard flock(lockFile.fileDescriptor, LOCK_EX | LOCK_NB) == 0 else {
             throw DeskError("另一个 Relay Desk 窗口正在使用此数据目录。")
         }
-        lock = fd
+        lock = lockFile
         db = try Database(at: root.appendingPathComponent("workspace.sqlite3"))
         let kit = resources.appendingPathComponent("developer-kit").path
         try db.transaction {
@@ -55,8 +55,6 @@ final class Workspace {
                 """)
         }
     }
-
-    deinit { close(lock) }
 
     func state() throws -> Record {
         let profiles = try db.rows("SELECT * FROM harnesses ORDER BY rowid").map { row -> Record in
