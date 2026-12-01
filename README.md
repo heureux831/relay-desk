@@ -79,6 +79,8 @@ Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。�
 
 设计决策、适配能力和迁移验收见开发文档。交互问题及其修复证据见体验走查。[工作台设计](docs/agent-workbench.md) · [桌面体验走查](docs/ux-review.md)
 
+本轮分模块审查记录了权限、目录、记忆、调度和历史数据等边界的触发条件、修复结果及回归用例。[分模块代码审查](docs/module-review.md)
+
 ## 设计与协议参考
 
 工作台借鉴了 T3 Code 的本地多编程工具组织方式及 Codex 的项目会话交互。[T3 Code](https://github.com/pingdotgg/t3code) · [Codex 桌面功能](https://developers.openai.com/codex/app/features)

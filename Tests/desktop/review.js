@@ -54,14 +54,24 @@ if (document.activeElement!==last || last.getBoundingClientRect().bottom>innerHe
 last.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
 if (!el("#popover").hidden || document.activeElement!==btn("choose-harness")) throw Error("取消选择器焦点");
 
-click("usage"); await wait(()=>el("#usage-results .run-row"),"运行记录");
-el('[data-act="usage-detail"][data-id="'+oldRun+'"]').click();
-await wait(()=>el(".run-details") && el("#overlay").innerText.includes("历史配置快照无法读取"),"快照损坏时历史用量仍可查看");
-if (!el("#overlay [data-act=usage-thread]")) throw Error("旧运行缺少对应消息入口");
-click("usage-thread");
 const neighbor = (BigInt(oldRun)-1n).toString();
-await wait(()=>el('[data-message="'+oldRun+'"] .body')?.textContent === "第二条历史消息","大行号用量定位到消息");
-if (el('[data-message="'+neighbor+'"] .body')?.textContent !== "第一条历史消息") throw Error("相邻消息行号不可混淆");
+const nativeScroll = Element.prototype.scrollIntoView;
+let scrollTarget;
+try {
+  Element.prototype.scrollIntoView = function(options) {
+    if (this.matches("article[data-message]")) scrollTarget = this;
+    return nativeScroll.call(this,options);
+  };
+  for (const [id,body,broken] of [[oldRun,"第二条历史消息",true],[neighbor,"第一条历史消息",false]]) {
+    click("usage"); await wait(()=>el("#usage-results .run-row"),"运行记录");
+    el('[data-act="usage-detail"][data-id="'+id+'"]').click();
+    await wait(()=>el("#overlay [data-act=usage-thread]")?.dataset.messageId===id,"旧运行详情");
+    if (el("#overlay").innerText.includes("历史配置快照无法读取")!==broken) throw Error("历史配置快照状态");
+    scrollTarget = null;
+    click("usage-thread");
+    await wait(()=>scrollTarget?.dataset.message===id && scrollTarget.querySelector(".body").textContent===body,"用量定位到对应的大行号消息");
+  }
+} finally { Element.prototype.scrollIntoView = nativeScroll; }
 click("usage"); await wait(()=>el("#usage-results .run-row"),"返回用量筛选");
 const changeDate = (name,val) => { const input=el('#usage-filters [name="'+name+'"]'); input.value=val; input.dispatchEvent(new Event("change",{bubbles:true})); };
 changeDate("from","2199-01-01");
