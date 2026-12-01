@@ -13,7 +13,7 @@ if "--print" in sys.argv:
     tools = sys.argv[sys.argv.index("--tools") + 1].split(",")
     assert tools == ["Read"]
     assert "后端开发" in sys.argv[sys.argv.index("--append-system-prompt") + 1]
-    assert Path("allowed.txt").read_text() == "RELAY_READ_OK"
+    assert (Path(sys.argv[sys.argv.index("--add-dir") + 1]) / "allowed.txt").read_text() == "RELAY_READ_OK"
     emit(type="system", session_id=str(uuid4()))
     emit(type="assistant", message={"content":[{"type":"tool_use","name":"Read","input":{"file_path":"allowed.txt"}}]})
     emit(type="result", subtype="success", result="RELAY_TOOLS_VERIFIED",

@@ -73,6 +73,17 @@ for example in samples {
     let next = try LaunchPlan(profile: record, permission: example.edit, session: session)
     precondition(first.arguments.contains(example.readOption) && !first.arguments.contains(session))
     precondition(next.arguments.contains(example.editOption) && next.arguments.contains(example.resumeFlag) && next.arguments.contains(session))
+    let extra = ["/tmp/前端 with spaces","/tmp/文档"]
+    let scoped = try LaunchPlan(profile:record,permission:example.edit,session:session,additionalFolders:extra)
+    let option = example.adapter == "gemini" ? "--include-directories" : "--add-dir"
+    if Adapter(rawValue:example.adapter)!.multipleFolders {
+        let roots = scoped.arguments.indices.filter { scoped.arguments[$0] == option }.map { scoped.arguments[$0 + 1] }
+        precondition(roots == extra)
+    } else { precondition(!scoped.arguments.contains(extra[0])) }
+    if example.adapter == "codex" {
+        let readOnly = try LaunchPlan(profile:record,permission:"read",session:"",additionalFolders:extra)
+        precondition(readOnly.arguments.contains("read-only") && !readOnly.arguments.contains("--add-dir"))
+    }
     precondition(first.arguments.contains("test-model"))
     if example.adapter == "gemini" {
         precondition(!first.arguments.contains("--skip-trust") && !next.arguments.contains("--skip-trust"))

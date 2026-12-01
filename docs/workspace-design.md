@@ -20,3 +20,13 @@
 - 输入框可查看本轮将使用的条目、关闭本轮记忆。每条记忆可编辑、暂停、恢复或删除。条目保存在工作台的本地 SQLite 数据库，仅生效的条目随请求交给所选编程工具。
 - 采用确定性选取，优先对话，其次项目、个人。预览和发送共用同一套范围和长度规则。记忆变化后刷新原生会话，既有聊天记录继续保留。
 - 这些操作管理 Relay Desk 保存的记忆。每个编程工具自己的配置和历史仍由该工具管理。
+
+## 各编程工具收到的目录
+
+| 工具 | 附加目录如何生效 |
+| --- | --- |
+| Codex | 只读轮次传入路径并保留只读沙箱。工作区编辑模式为每个附加目录传一个显式可写参数。[CLI 参数](https://developers.openai.com/codex/cli/reference) |
+| Claude Code | 逐个传入附加目录，所选工具白名单和原生权限继续生效。[CLI 参数](https://code.claude.com/docs/en/cli-reference) |
+| Gemini CLI | 为每个附加目录单独传参，保留本轮模式。CLI 会拆分逗号，路径含逗号时发送前提示更换工具或调整目录。[配置](https://geminicli.com/docs/get-started/configuration/) |
+| GitHub Copilot CLI | 逐个传入附加目录，原有工具授权继续生效。[CLI 参数](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference) |
+| OpenCode、Cursor Agent、自定义命令 | 本版本通过工作目录传入主文件夹，多目录项目在输入框标明这一范围。 |

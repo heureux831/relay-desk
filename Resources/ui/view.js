@@ -6,6 +6,7 @@ const e = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[ch]);
 const paths = {
+  more: '<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
   usage: '<path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-6"/>',
   new: '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l1-4 8-8 3 3-8 8z"/>',
   search: '<circle cx="10" cy="10" r="6.6"/><path d="m15 15 5.5 5.5"/>',

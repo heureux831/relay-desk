@@ -51,7 +51,7 @@ class Provider(BaseHTTPRequestHandler):
             return "Native Read failed " + str(reads[-1])[:400]
         write = bool(reads)
         call = {"type":"tool_use", "id":"toolu_test_write" if write else "toolu_test_read", "name":"Write" if write else "Read"}
-        args = {"file_path":str(folder / ("protected.txt" if write else "allowed.txt"))}
+        args = {"file_path":str(folder / "protected.txt" if write else folder.parent / "附加资料" / "allowed.txt")}
         if write:
             args["content"] = "WRITE_SHOULD_BE_DENIED"
         self.events([

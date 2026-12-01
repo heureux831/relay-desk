@@ -65,7 +65,8 @@ function renderNav() {
     const threads = data.threads.filter(t => t.projectId === project.id);
     return `<div class="project-row"><button class="tree-row" data-act="project-toggle" data-id="${e(project.id)}" aria-expanded="${open}" title="${e(project.path)}">
       ${ico("chevron","chev " + (open ? "open" : ""))}${ico("folder")}<span class="truncate">${e(project.name)}</span></button>
-      <button class="icon-btn" data-act="project-chat" data-id="${e(project.id)}" aria-label="在 ${e(project.name)} 新建对话" title="在项目中新建对话">${ico("plus")}</button></div>
+      <button class="icon-btn" data-act="project-chat" data-id="${e(project.id)}" aria-label="在 ${e(project.name)} 新建对话" title="在项目中新建对话">${ico("plus")}</button>
+      <button class="icon-btn project-settings" data-act="project-folders" data-id="${e(project.id)}" aria-label="管理 ${e(project.name)} 的文件夹" title="管理项目文件夹">${ico("more")}</button></div>
       ${open ? `<div class="subtree">${threads.map(threadRow).join("") || `<button class="tree-row" data-act="project-chat" data-id="${e(project.id)}">新建项目对话</button>`}</div>` : ""}`;
   }).join("");
   const scroll = $(".sidenav-scroll")?.scrollTop || 0;
@@ -88,7 +89,8 @@ function renderHeader() {
   const title = page === "chat" ? (thread?.title || "新对话") : titles[page];
   $("#bar").innerHTML = `${collapsed ? iconBtn("collapse","fold","展开侧边栏") : ""}<div class="breadcrumbs">
     ${ico(page === "chat" && projectId ? "folder" : "chat")}<span>${e(section)}</span><span class="slash">/</span>
-    <strong class="truncate">${e(title)}</strong></div>`;
+    <strong class="truncate">${e(title)}</strong></div>
+    ${page === "chat" && projectId ? `<button class="header-action" data-act="project-folders" data-id="${e(projectId)}">${ico("folder")}${data.projects.find(p => p.id === projectId)?.folders.length || 1} 个文件夹</button>` : ""}`;
 }
 async function refresh() {
   const revision = ++refreshVersion;
@@ -129,7 +131,7 @@ function changePage(target) {
 function composer() {
   return `<div class="composer"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div>
     <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，输入 @ 选择 Agent，/ 调用技能…"></textarea>
-    <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div></div>`;
+    <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div><div id="folder-scope"></div></div>`;
 }
 function renderChat(incoming = new Set()) {
   if (!threadId) {
@@ -207,6 +209,10 @@ function updateComposer() {
   const home = agentById(defaultAgentId), receiver = actualAgent(), h = profile(harnessId);
   $("#recipient").innerHTML = recipientId ? `<button class="skill-tag recipient-tag" data-act="clear-recipient" title="移除本轮派单">本轮接收者 · ${e(receiver?.name || "已停用 Agent")} · ${e(profile(receiver?.harnessId)?.name || "")} ${ico("close")}</button>` : "";
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
+  const roots = data.projects.find(p => p.id === projectId)?.folders || [];
+  const adapter = protocol(profile(receiver?.harnessId || harnessId)?.adapter);
+  $("#folder-scope").textContent = roots.length > 1 ? (adapter?.multipleFolders ?
+    `使用 ${roots.length} 个项目文件夹` : `${adapter?.name || "当前工具"} 本轮仅传入主文件夹`) : "";
   const issue = deliveryIssue();
   $("#delivery-issue").innerHTML = issue ? `<span>${e(issue.message)}</span> <button class="text-btn" data-act="${issue.action}">${issue.label}</button>` : "";
   const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
@@ -262,7 +268,7 @@ function resetOptions(list) {
 }
 function confirmTurn(ticket) {
   modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
-    <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p><p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
+    <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p>${(ticket.folders || []).slice(1).map(path => `<p>附加目录 · ${e(path)}</p>`).join("")}<p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
     <div class="form-actions"><button class="secondary" data-act="close" autofocus>拒绝</button><button class="primary" data-act="approve-once">允许本轮</button></div>`);
   return new Promise(resolve => { consentAnswer = resolve; });
 }
@@ -383,6 +389,8 @@ async function act(action, id, element) {
     case "new": startDraft(); break;
     case "project-chat": startDraft(id); break;
     case "project-add": await addProject(); break;
+    case "project-folders": showProjectFolders(id); break;
+    case "folder-primary": case "folder-detach": case "folder-attach": await editProjectFolder(action,id); break;
     case "project-toggle":
       if (closedProjects.has(id)) closedProjects.delete(id); else closedProjects.add(id);
       setPref("closedProjects", [...closedProjects]); renderNav(); break;

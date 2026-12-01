@@ -71,7 +71,11 @@ final class Workspace {
             return result
         }
         return [
-            "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC"),
+            "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC").map { row -> Record in
+                var project = row
+                project["folders"] = try projectPaths(row.string("id"))
+                return project
+            },
             "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
             "agents": try agents(), "harnesses": profiles, "adapters": Adapter.allCases.map(\.record), "plugins": plugins, "running": Array(turns.keys)
@@ -105,16 +109,6 @@ final class Workspace {
             """, [query, query, query, query])
     }
 
-    func addProject(_ folder: URL) throws -> String {
-        let url = folder.standardizedFileURL.resolvingSymlinksInPath()
-        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-            throw DeskError("请选择一个项目文件夹。")
-        }
-        try db.execute("INSERT OR IGNORE INTO projects(id,name,path) VALUES(?,?,?)",
-                       [identifier(), url.lastPathComponent, url.path])
-        return try db.first("SELECT id FROM projects WHERE path=?", [url.path]).string("id")
-    }
-
     func importPlugin(_ folder: URL) throws {
         let url = folder.standardizedFileURL.resolvingSymlinksInPath()
         let (name, detail) = try catalog.pluginInfo(at: url)
@@ -122,16 +116,6 @@ final class Workspace {
             INSERT INTO plugins(id,name,detail,path,enabled) VALUES(?,?,?,?,1)
             ON CONFLICT(path) DO UPDATE SET enabled=1,name=excluded.name,detail=excluded.detail
             """, [identifier(), name, detail, url.path])
-    }
-
-    func projectFolder(_ id: String) throws -> URL? {
-        if id.isEmpty { return nil }
-        let project = try db.first("SELECT path FROM projects WHERE id=?", [id])
-        let url = URL(fileURLWithPath: project.string("path"), isDirectory: true)
-        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-            throw DeskError("项目目录不存在或无法访问：\(url.path)")
-        }
-        return url
     }
 
     func skills(project: String) throws -> [Skill] {
@@ -180,13 +164,14 @@ final class Workspace {
         guard turns[id] == nil else { throw DeskError("上一轮仍在运行。") }
         let old: Record = fresh ? [:] : try db.first("SELECT * FROM threads WHERE id=?", [id])
         let route = try route(input,previous:old)
+        let project = fresh ? input.string("projectId") : old.string("projectId")
+        let paths = try turnFolders(project, route:route)
         if consent != nil || route.agent.string("approval") == "confirm" {
-            guard consent == (try consentScope(route,previous:old)) else {
+            guard consent == (try consentScope(route,previous:old,folders:paths)) else {
                 throw DeskError("需要重新确认本轮配置，CLI 尚未启动。")
             }
         }
-        let project = fresh ? input.string("projectId") : old.string("projectId")
-        let folder = try projectFolder(project) ?? root.appendingPathComponent("workspaces/\(id)", isDirectory: true)
+        let folder = paths.first.map { URL(fileURLWithPath:$0,isDirectory:true) } ?? root.appendingPathComponent("workspaces/\(id)", isDirectory: true)
         if project.isEmpty { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let profile = route.profile, permission = route.mode
         let requested = input["skills"] as? [String] ?? []
@@ -197,11 +182,14 @@ final class Workspace {
             }
             return skill
         }
-        let key = try encoded([route.snapshot] + requested)
+        let key = try encoded([route.snapshot, try encoded(paths)] + requested)
         let session = old.string("sessionKey") == key ? old.string("sessionId") : ""
-        let plan = try LaunchPlan(profile: profile, permission: permission, session: session, tools:route.tools, role:route.role)
+        let plan = try LaunchPlan(profile: profile, permission: permission, session: session, tools:route.tools, role:route.role, additionalFolders:Array(paths.dropFirst()))
         var prompt = !fresh && session.isEmpty ? try replay(threadId: id) : ""
         if !route.role.isEmpty && plan.adapter != "claude" { prompt = route.role + "\n\n" + prompt }
+        if paths.count > 1 {
+            prompt += "Project folders (primary first), within the current tool permissions:\n" + (try encoded(paths)) + "\n\n"
+        }
         for skill in selected { prompt += try skill.instructions() + "\n\n" }
         prompt += prompt.isEmpty ? text : "Current user request:\n" + text
         let now = timestamp()

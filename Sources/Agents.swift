@@ -120,17 +120,17 @@ extension Workspace {
         let route = try route(input,previous:previous)
         guard route.agent.string("approval") == "confirm" else { return try send(input) }
         let project = tid.isEmpty ? input.string("projectId") : previous.string("projectId")
-        let folder = try projectFolder(project)?.path ?? "独立对话工作目录"
-        _ = try LaunchPlan(profile:route.profile,permission:route.mode,session:"",tools:route.tools)
+        let folders = try turnFolders(project,route:route)
+        _ = try LaunchPlan(profile:route.profile,permission:route.mode,session:"",tools:route.tools,additionalFolders:Array(folders.dropFirst()))
         let key = identifier()
         consents = consents.filter { $0.value.expiry > timestamp() }
-        consents[key] = PendingConsent(input:input,scope:try consentScope(route,previous:previous),expiry:timestamp()+600)
-        return ["approvalId":key,"agent":route.agent.string("name"),"harness":route.profile.string("name"),"folder":folder,
+        consents[key] = PendingConsent(input:input,scope:try consentScope(route,previous:previous,folders:folders),expiry:timestamp()+600)
+        return ["approvalId":key,"agent":route.agent.string("name"),"harness":route.profile.string("name"),"folder":folders.first ?? "独立对话工作目录","folders":folders,
                 "mode":route.mode,"tools":route.tools as Any? ?? NSNull(),"text":input.string("text")] as Record
     }
 
-    func consentScope(_ route: TurnRoute, previous: Record) throws -> String {
-        try encoded([route.snapshot,route.defaultAgent.string("id"),route.defaultMode,previous.string("id"),
+    func consentScope(_ route: TurnRoute, previous: Record, folders: [String]) throws -> String {
+        try encoded([try encoded(folders),route.snapshot,route.defaultAgent.string("id"),route.defaultMode,previous.string("id"),
                      previous.string("projectId"),String((previous["updated"] as? NSNumber)?.doubleValue ?? 0)])
     }
 

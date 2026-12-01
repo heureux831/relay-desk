@@ -22,6 +22,8 @@ func runSmoke() async throws {
     defer { desk.shutdown() }
     let folder = base.appendingPathComponent("测试项目", isDirectory: true)
     try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    let extra = base.appendingPathComponent("附加资料",isDirectory:true)
+    try files.createDirectory(at:extra,withIntermediateDirectories:true)
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
     var openedURL: URL?
@@ -49,8 +51,8 @@ func runSmoke() async throws {
                 try desk.saveHarness(["id":kind,"name":kind == "codex" ? "Codex" : "Claude Code","adapter":kind,
                                       "executable":live ? kind : fake.path,"model":model])
             }
-            _ = try desk.addProject(folder)
-            try "RELAY_READ_OK".write(to:folder.appendingPathComponent("allowed.txt"),atomically:true,encoding:.utf8)
+            _ = try desk.addProject([folder,extra])
+            try "RELAY_READ_OK".write(to:extra.appendingPathComponent("allowed.txt"),atomically:true,encoding:.utf8)
             try "ORIGINAL".write(to:folder.appendingPathComponent("protected.txt"),atomically:true,encoding:.utf8)
         }
         _ = try await desktop.web.callAsyncJavaScript("await window.relayEvent('state', {}); return true",arguments:[:],in:nil,contentWorld:.page)
@@ -67,7 +69,7 @@ func runSmoke() async throws {
         try bitmap.representation(using: .png, properties: [:])?.write(to: project.appendingPathComponent("build/welcome.png"))
     }
     try desk.db.execute("UPDATE harnesses SET executable=?",[base.appendingPathComponent("unconfigured-cli").path])
-    _ = try desk.addProject(folder)
+    _ = try desk.addProject([folder,extra])
     _ = try await desktop.web.callAsyncJavaScript("await window.relayEvent('state', {}); return true", arguments: [:], in: nil, contentWorld: .page)
     let script = try String(contentsOf: project.appendingPathComponent("Tests/desktop/flow.js"), encoding: .utf8)
     let result = try await desktop.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
@@ -90,6 +92,7 @@ func runSmoke() async throws {
         let deadline = Date().addingTimeInterval(8)
         while desktop.window.attachedSheet == nil && Date() < deadline { try await Task.sleep(nanoseconds:30_000_000) }
         guard let sheet = desktop.window.attachedSheet else { throw DeskError("文件夹选择器未出现 \(action)") }
+        guard (sheet as? NSOpenPanel)?.allowsMultipleSelection == (action != "plugin-import") else { throw DeskError("目录多选设置错误") }
         desktop.window.endSheet(sheet,returnCode:.cancel)
         while desktop.window.attachedSheet != nil && Date() < deadline { try await Task.sleep(nanoseconds:30_000_000) }
         guard desktop.window.attachedSheet == nil else { throw DeskError("无法取消目录选择") }

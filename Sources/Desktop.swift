@@ -63,17 +63,18 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
         }
         let action = request.string("action")
         let input = request["input"] as? Record ?? [:]
-        if ["project.add", "plugin.import"].contains(action) {
+        if ["project.add", "project.attach", "plugin.import"].contains(action) {
             let picker = NSOpenPanel()
             picker.canChooseDirectories = true
             picker.canChooseFiles = false
-            picker.allowsMultipleSelection = false
-            picker.prompt = action == "project.add" ? "添加项目" : "导入插件"
-            picker.message = action == "project.add" ? "选择此项目的工作目录" : "选择包含 Skills 的本地插件目录"
+            picker.allowsMultipleSelection = action != "plugin.import"
+            picker.prompt = action == "plugin.import" ? "导入插件" : "选取文件夹"
+            picker.message = action == "plugin.import" ? "选择包含 Skills 的本地插件目录" : "可多选文件夹，主目录可在项目中更改"
             picker.beginSheetModal(for: window) { result in
                 guard result == .OK, let url = picker.url else { reply(NSNull(), nil); return }
                 do {
-                    if action == "project.add" { reply(try self.desk.addProject(url), nil) }
+                    if action == "project.add" { reply(try self.desk.addProject(picker.urls), nil) }
+                    else if action == "project.attach" { try self.desk.attachFolders(picker.urls,to:input.string("id")); reply(true,nil) }
                     else { try self.desk.importPlugin(url); reply(true, nil) }
                 } catch { reply(nil, error.localizedDescription) }
             }

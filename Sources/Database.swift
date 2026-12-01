@@ -57,6 +57,11 @@ final class Database {
                   id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT UNIQUE NOT NULL)
                 """)
             try execute("""
+                CREATE TABLE IF NOT EXISTS project_folders (
+                  projectId TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, path TEXT NOT NULL,
+                  PRIMARY KEY(projectId,path))
+                """)
+            try execute("""
                 CREATE TABLE IF NOT EXISTS threads (
                   id TEXT PRIMARY KEY, projectId TEXT REFERENCES projects(id), title TEXT NOT NULL,
                   harnessId TEXT NOT NULL REFERENCES harnesses(id), permission TEXT NOT NULL,

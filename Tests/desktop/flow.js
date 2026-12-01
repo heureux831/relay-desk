@@ -20,6 +20,14 @@ const fill = (selector, text) => {
 const buttonWithText = (selector, text) => [...document.querySelectorAll(selector)].find(b => b.textContent.includes(text));
 const save = () => click('.dialog button[type="submit"]');
 const snapshot = await window.webkit.messageHandlers.desk.postMessage({action:"state",input:{}});
+click('[data-act="project-folders"]');
+const folderRows = () => [...document.querySelectorAll(".folder-line")];
+if (folderRows().length !== 2) throw Error("项目文件夹列表");
+click('[data-act="folder-primary"]');
+await until(() => folderRows()[0]?.textContent.includes("附加资料"), "设置主文件夹");
+click('[data-act="folder-detach"]');
+await until(() => folderRows().length === 1, "移出附加文件夹");
+click('[data-act="close"]');
 for (const adapter of snapshot.adapters.filter(a => a.id !== "stdio")) {
   click('[data-act="choose-harness"]');
   click('[data-act="use-harness"][data-id="' + adapter.id + '"]');

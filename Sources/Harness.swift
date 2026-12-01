@@ -51,10 +51,12 @@ enum Adapter: String, CaseIterable {
         }
         return supported.filter { requested.contains($0) }
     }
+    var multipleFolders: Bool { [.codex, .claude, .gemini, .copilot].contains(self) }
+
     var record: Record {
         var tools: [String: [String]] = [:]
         for mode in modes.compactMap({ $0["id"] }) { tools[mode] = toolNames(mode) }
-        return ["id": rawValue, "name": name, "modes": modes, "toolOptions": tools]
+        return ["id": rawValue, "name": name, "modes": modes, "toolOptions": tools, "multipleFolders": multipleFolders]
     }
 }
 
@@ -95,7 +97,7 @@ struct LaunchPlan {
         }
     }
 
-    init(profile: Record, permission: String, session: String, tools requestedTools: [String]? = nil, role: String = "") throws {
+    init(profile: Record, permission: String, session: String, tools requestedTools: [String]? = nil, role: String = "", additionalFolders: [String] = []) throws {
         adapter = profile.string("adapter")
         priorSession = session
         guard let kind = Adapter(rawValue: adapter) else { throw DeskError("未知协议。") }
@@ -110,6 +112,8 @@ struct LaunchPlan {
         case "codex":
             args = ["-a", "never", "exec", "--json", "--skip-git-repo-check",
                     "--sandbox", permission == "read" ? "read-only" : "workspace-write"]
+            // --add-dir grants write access. Read-only turns receive paths in the prompt under the existing sandbox.
+            if permission == "edit" { args += additionalFolders.flatMap { ["--add-dir",$0] } }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["resume", session] }
             args.append("-")
@@ -119,12 +123,17 @@ struct LaunchPlan {
             args = ["--print", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
                     "--permission-mode", permission == "read" ? "plan" : "acceptEdits", "--tools", tools,
                     "--strict-mcp-config", "--permission-prompts", "none"]
+            args += additionalFolders.flatMap { ["--add-dir",$0] }
             if !role.isEmpty { args += ["--append-system-prompt", role] }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         case "gemini":
             args = ["--output-format", "stream-json", "--approval-mode", permission.hasSuffix("plan") ? "plan" : "auto_edit",
                     "--prompt", "Respond to the user request provided on standard input."]
+            guard !additionalFolders.contains(where: { $0.contains(",") }) else {
+                throw DeskError("Gemini CLI 将逗号解析为目录分隔符，请移出含逗号的附加目录或切换编程工具。")
+            }
+            args += additionalFolders.flatMap { ["--include-directories",$0] }
             if permission.hasPrefix("trust-") { args.append("--skip-trust") }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
@@ -136,6 +145,7 @@ struct LaunchPlan {
             let available = (effectiveTools ?? []).joined(separator: ",")
             args = ["--output-format", "json", "--no-ask-user", "--available-tools=" + available,
                     "--allow-tool=" + (permission == "read" ? "read" : "read,write")]
+            args += additionalFolders.flatMap { ["--add-dir",$0] }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         case "cursor":
