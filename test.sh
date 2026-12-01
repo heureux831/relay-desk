@@ -14,3 +14,4 @@ suite skills "$database" Sources/Skills.swift
 suite adapters "$database" Sources/Harness.swift
 core=("$database" Sources/Harness.swift Sources/Skills.swift Sources/Workspace.swift)
 suite core "${core[@]}"
+suite automation "${core[@]}" Sources/Automation.swift
