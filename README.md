@@ -13,7 +13,7 @@
 open "build/Relay Desk.app"
 ```
 
-应用包按当前 Mac 的处理器架构构建。可以把它拖到「应用程序」中。桌面端使用 Swift、AppKit、WebKit 和 SQLite，运行时加载应用包内的界面资源。
+构建出的通用应用包同时支持 Apple Silicon 和 Intel Mac，可以拖到「应用程序」中。桌面端使用 Swift、AppKit、WebKit 和 SQLite，运行时加载应用包内的界面资源。
 
 1. 点「新建对话」开始独立聊天，或点「打开项目文件夹」，再点项目旁的 **＋** 新建项目对话。
 2. 在输入框底部选择 Harness 和权限。输入 **/** 或点 **Skill** 可搜索并附加多项技能。
