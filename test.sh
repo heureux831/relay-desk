@@ -10,3 +10,4 @@ suite() {
 }
 database=Sources/Database.swift
 suite storage "$database"
+suite skills "$database" Sources/Skills.swift
