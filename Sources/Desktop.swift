@@ -92,17 +92,42 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
     }
 }
 
+struct DesktopPaths {
+    let resources: URL
+    let data: URL
+
+    init(bundle: URL?, support: URL, development: [String:String]? = nil) throws {
+        let normalData = support.appendingPathComponent("Relay Desk",isDirectory:true)
+        if let development {
+            guard let root = development["RELAY_DESK_SOURCE_ROOT"], root.hasPrefix("/") else {
+                throw DeskError("请从仓库目录使用 ./run.sh 启动。")
+            }
+            resources = URL(fileURLWithPath:root,isDirectory:true).appendingPathComponent("Resources",isDirectory:true)
+            data = development["RELAY_DESK_DEV_DATA"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath:$0,isDirectory:true) : nil } ?? normalData
+        } else {
+            guard let bundle else { throw DeskError("缺少应用资源。") }
+            resources = bundle; data = normalData
+        }
+        guard FileManager.default.fileExists(atPath:resources.appendingPathComponent("ui/index.html").path) else {
+            throw DeskError("找不到 Relay Desk 界面资源，请检查源码或应用目录。")
+        }
+    }
+}
+
 final class DeskDelegate: NSObject, NSApplicationDelegate {
     private var desktop: DeskWindow?
     private var timer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
-            let data = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                   appropriateFor: nil, create: true).appendingPathComponent("Relay Desk")
-            guard let resources = Bundle.main.resourceURL else { throw DeskError("缺少应用资源。") }
-            let desk = try Workspace(root: data, resources: resources)
-            desktop = DeskWindow(desk: desk, resources: resources)
+            let support = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+            #if RELAY_SOURCE
+            let paths = try DesktopPaths(bundle:nil,support:support,development:ProcessInfo.processInfo.environment)
+            #else
+            let paths = try DesktopPaths(bundle:Bundle.main.resourceURL,support:support)
+            #endif
+            let desk = try Workspace(root:paths.data,resources:paths.resources)
+            desktop = DeskWindow(desk:desk,resources:paths.resources)
             setupMenus()
             desktop?.show()
             desk.tick()

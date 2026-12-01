@@ -11,6 +11,13 @@ func runSmoke() async throws {
     let base = ephemeral ? files.temporaryDirectory.appendingPathComponent("relay-window-" + identifier()) :
         URL(fileURLWithPath: CommandLine.arguments[3],isDirectory:true)
     defer { if ephemeral { try? files.removeItem(at: base) } }
+    let expectedData = base.appendingPathComponent("isolated",isDirectory:true)
+    let source = try DesktopPaths(bundle:nil,support:base,development:["RELAY_DESK_SOURCE_ROOT":project.path,"RELAY_DESK_DEV_DATA":expectedData.path])
+    let installed = try DesktopPaths(bundle:resources,support:base)
+    guard source.resources.path == resources.path, source.data.path == expectedData.path,
+          installed.data.lastPathComponent == "Relay Desk", (try? DesktopPaths(bundle:nil,support:base)) == nil else {
+        throw DeskError("源码和安装版启动路径错误")
+    }
     let desk = try Workspace(root: base.appendingPathComponent("state"), resources: resources, home: base)
     defer { desk.shutdown() }
     let folder = base.appendingPathComponent("测试项目", isDirectory: true)

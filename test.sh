@@ -28,4 +28,5 @@ fi
 if [[ "${1:-}" == "--desktop" ]]; then
   build/desktop-tests "$PWD"
   python3 Tests/desktop/restart.py build/desktop-tests "$PWD"
+  python3 Tests/desktop/source_launch.py "$PWD"
 fi
