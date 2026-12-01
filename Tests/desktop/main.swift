@@ -10,7 +10,6 @@ func runSmoke() async throws {
     defer { try? files.removeItem(at: base) }
     let desk = try Workspace(root: base.appendingPathComponent("state"), resources: resources, home: base)
     defer { desk.shutdown() }
-    try desk.db.execute("UPDATE harnesses SET executable=?",[base.appendingPathComponent("unconfigured-cli").path])
     let folder = base.appendingPathComponent("测试项目", isDirectory: true)
     try files.createDirectory(at: folder, withIntermediateDirectories: true)
     let desktop = DeskWindow(desk: desk, resources: resources, websiteData: .nonPersistent())
@@ -28,6 +27,7 @@ func runSmoke() async throws {
     if let tiff = snapshot.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff) {
         try bitmap.representation(using: .png, properties: [:])?.write(to: project.appendingPathComponent("build/welcome.png"))
     }
+    try desk.db.execute("UPDATE harnesses SET executable=?",[base.appendingPathComponent("unconfigured-cli").path])
     _ = try desk.addProject(folder)
     _ = try await desktop.web.callAsyncJavaScript("await window.relayEvent('state', {}); return true", arguments: [:], in: nil, contentWorld: .page)
     let script = try String(contentsOf: project.appendingPathComponent("Tests/desktop/flow.js"), encoding: .utf8)
