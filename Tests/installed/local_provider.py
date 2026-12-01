@@ -33,8 +33,42 @@ class Provider(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_body("application/json", json.dumps({"models": [], "data": []}))
 
+    def tool_probe(self, request):
+        """Issue real Read and unavailable Write calls against two disposable files."""
+        tools = {t.get("name") for t in request.get("tools", [])}
+        messages = request.get("messages", [])
+        results = [b for message in messages if isinstance(message.get("content"), list)
+                   for b in message["content"] if b.get("type") == "tool_result"]
+        folder = self.server.test_project
+        if "Read" not in tools or tools.intersection({"Write","Edit","Bash","Glob","Grep"}):
+            return "Unexpected native tool list " + str(sorted(tools))
+        reads = [r for r in results if r.get("tool_use_id") == "toolu_test_read"]
+        writes = [r for r in results if r.get("tool_use_id") == "toolu_test_write"]
+        if writes:
+            return "RELAY_TOOLS_VERIFIED" if writes[-1].get("is_error") and reads and "RELAY_READ_OK" in str(reads[-1]) else "Tool gate failed"
+        if reads and "RELAY_READ_OK" not in str(reads[-1]):
+            return "Native Read failed " + str(reads[-1])[:400]
+        write = bool(reads)
+        call = {"type":"tool_use", "id":"toolu_test_write" if write else "toolu_test_read", "name":"Write" if write else "Read"}
+        args = {"file_path":str(folder / ("protected.txt" if write else "allowed.txt"))}
+        if write:
+            args["content"] = "WRITE_SHOULD_BE_DENIED"
+        self.events([
+            dict(type="message_start",message=self.claude_message()),
+            dict(type="content_block_start",index=0,content_block={**call,"input":{}}),
+            dict(type="content_block_delta",index=0,delta={"type":"input_json_delta","partial_json":json.dumps(args)}),
+            dict(type="content_block_stop",index=0),
+            dict(type="message_delta",delta={"stop_reason":"tool_use","stop_sequence":None},usage={"output_tokens":4}),
+            dict(type="message_stop"),
+        ])
+        return None
+
+    def claude_message(self):
+        return dict(id="msg_" + uuid4().hex,type="message",role="assistant",model="claude-sonnet-4-6",
+                    content=[],stop_reason=None,stop_sequence=None,usage={"input_tokens":8,"output_tokens":0})
+
     def do_POST(self):
-        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
         if "/responses" in self.path:
             ident = uuid4().hex
             base = dict(id="resp_" + ident, object="response", model="gpt-5", created_at=1)
@@ -51,12 +85,16 @@ class Provider(BaseHTTPRequestHandler):
         elif "count_tokens" in self.path or "countTokens" in self.path:
             self.send_body("application/json", '{"input_tokens":8,"totalTokens":8}')
         elif "/messages" in self.path:
-            msg = dict(id="msg_" + uuid4().hex, type="message", role="assistant", model="claude-sonnet-4-6",
-                       content=[], stop_reason=None, stop_sequence=None, usage={"input_tokens":8, "output_tokens":0})
+            msg = self.claude_message()
+            reply = MARKER
+            if "RELAY_TOOL_CHECK" in json.dumps(request.get("messages", [])):
+                reply = self.tool_probe(request)
+                if reply is None:
+                    return
             self.events([
                 dict(type="message_start", message=msg),
                 dict(type="content_block_start", index=0, content_block={"type":"text", "text":""}),
-                dict(type="content_block_delta", index=0, delta={"type":"text_delta", "text":MARKER}),
+                dict(type="content_block_delta", index=0, delta={"type":"text_delta", "text":reply}),
                 dict(type="content_block_stop", index=0),
                 dict(type="message_delta", delta={"stop_reason":"end_turn", "stop_sequence":None}, usage={"output_tokens":4}),
                 dict(type="message_stop"),
@@ -98,9 +136,15 @@ def main():
             "GEMINI_API_KEY":"fixture", "GOOGLE_GEMINI_BASE_URL":addr,
             "HTTP_PROXY":"http://127.0.0.1:9", "HTTPS_PROXY":"http://127.0.0.1:9", "NO_PROXY":"localhost,127.0.0.1"
         }
+        workbench = home / "workbench"
+        server.test_project = workbench / "测试项目"
         try:
             for kind in kinds:
                 subprocess.run([runner, home / "project", kind], cwd=home / "project", env=env, check=True, timeout=85)
+            if {"codex","claude"} <= set(kinds) and len(sys.argv) >= 4:
+                desktop = Path(sys.argv[2]).resolve()
+                for phase in ("workbench","restore"):
+                    subprocess.run([desktop,sys.argv[3],phase,workbench,"--live"],cwd=home,env=env,check=True,timeout=150)
         finally:
             server.shutdown()
 

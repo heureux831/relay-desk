@@ -3,6 +3,9 @@
 let data = {agents: [], harnesses: [], adapters: [], projects: [], threads: [], plugins: [], tasks: [], running: []};
 let page = "chat", threadId = "", projectId = "", thread = null;
 let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
+let defaultAgentId = "", recipientId = "", consentAnswer = null;
+const agentById = id => data.agents.find(a => a.id === id);
+const actualAgent = () => agentById(recipientId || defaultAgentId);
 let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
 let popType = "", popAnchor = null, skillList = [], modalReturn = null, combo = null, stopPosition = null;
 let collapsed = readPref("collapsed", false);
@@ -24,15 +27,19 @@ function saveDraft() {
   const input = $("#prompt");
   if (!input || page !== "chat") return;
   const defaultMode = protocol(profile(harnessId)?.adapter)?.modes[0].id;
-  if (!threadId && !input.value && !selectedSkills.length && harnessId === preferredHarness() && permission === defaultMode) {
+  if (!threadId && !input.value && !selectedSkills.length && !recipientId && defaultAgentId === "base:" + harnessId && harnessId === preferredHarness() && permission === defaultMode) {
     delete drafts[draftKey()];
-  } else drafts[draftKey()] = {text: input.value, harnessId, permission, skills: selectedSkills};
+  } else drafts[draftKey()] = {text: input.value, harnessId, defaultAgentId, recipientId, permission, skills: selectedSkills};
   setPref("drafts", drafts);
 }
 function restoreDraft() {
   const draft = drafts[draftKey()] || {};
   harnessId = profile(draft.harnessId)?.id || profile(thread?.harnessId)?.id || preferredHarness();
-  permission = draft.permission || thread?.permission || "read";
+  defaultAgentId = draft.defaultAgentId || thread?.defaultAgentId || "base:" + harnessId;
+  const home = agentById(defaultAgentId);
+  if (home) harnessId = home.harnessId;
+  recipientId = draft.recipientId || "";
+  permission = home && !home.builtin ? home.permission : draft.permission || thread?.permission || "read";
   normalizePermission();
   selectedSkills = draft.skills || [];
 }
@@ -118,8 +125,8 @@ function changePage(target) {
   page = target; renderNav(); renderHeader(); renderLibrary();
 }
 function composer() {
-  return `<div class="composer"><div id="skill-tags" class="skill-tags"></div>
-    <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，或输入 / 选择 Skill…"></textarea>
+  return `<div class="composer"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div>
+    <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，@ 分配给 Agent，/ 选择 Skill…"></textarea>
     <div class="composer-bar" id="composer-bar"></div></div>`;
 }
 function renderChat(incoming = new Set()) {
@@ -139,13 +146,13 @@ function renderChat(incoming = new Set()) {
 }
 function messageHTML(m) {
   const user = m.role === "user";
-  const open = m.activity?.length ? `<details><summary>${m.activity.length} 项执行活动</summary><div class="trace">${m.activity.map(e).join("\n")}</div></details>` : "";
+  const open = m.activity?.length ? `<details><summary>${e(m.agentName || m.harness)} · ${m.activity.length} 项执行活动</summary><div class="trace">${m.activity.map(e).join("\n")}</div></details>` : "";
   let status = "";
   if (m.status === "running") status = '<div class="status"><i class="dot live"></i> 正在运行…</div>';
   if (m.status === "failed" || m.status === "stopped") status = `<div class="status ${m.status === "failed" ? "error" : ""}">${e(m.error || (m.status === "failed" ? "运行失败" : "已停止"))}</div>`;
   return `<article class="message ${user ? "user" : "assistant"}" data-message="${m.id}"><div class="msg-meta">
-    <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.harness)}</strong>
-    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e(modeName(m.permission))}</span>` : ""}
+    <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.agentName || m.harness)}</strong>
+    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e([m.agentName && m.agentName !== m.harness ? m.harness : "", modeName(m.permission)].filter(Boolean).join(" · "))}</span>` : ""}
     <button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
     ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
     ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
@@ -195,11 +202,12 @@ function adjustInput() {
 }
 function updateComposer() {
   if (!$("#composer-bar")) return;
-  const h = profile(harnessId);
+  const home = agentById(defaultAgentId), receiver = actualAgent(), h = profile(harnessId);
+  $("#recipient").innerHTML = recipientId ? `<button class="skill-tag recipient-tag" data-act="clear-recipient" title="移除本轮派单">本轮接收者 · ${e(receiver?.name || "已停用 Agent")} · ${e(profile(receiver?.harnessId)?.name || "")} ${ico("close")}</button>` : "";
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
-  $("#composer-bar").innerHTML = `<button class="chip-btn primary-chip" data-act="choose-harness" title="切换 Harness">
-    ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(h?.name || "Harness")}</span>${ico("down","down")}</button><span class="sep"></span>
-    <button class="chip-btn" data-act="choose-perm" title="切换权限方案">${ico("shield")}${e(modeName(permission))}${ico("down","down")}</button>
+  $("#composer-bar").innerHTML = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
+    ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
+    <button class="chip-btn" data-act="choose-perm" ${recipientId || (home && !home.builtin) ? 'disabled title="本轮使用接收者的已配置权限"' : 'title="切换权限方案"'}>${ico("shield")}${e(modeName(receiver && !receiver.builtin ? receiver.permission : recipientId ? protocol(profile(receiver?.harnessId)?.adapter)?.modes[0]?.id : permission))}${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-skill" title="选择 Skill">${ico("skill")}Skill</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" aria-label="停止运行" title="停止运行">${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
@@ -208,14 +216,20 @@ async function send() {
   const input = $("#prompt"), text = input?.value.trim();
   if (!text || sending || busy()) return;
   const revision = navVersion, key = draftKey();
-  const request = {threadId, projectId, harnessId, permission, text, skills: selectedSkills.map(s => s.id)};
+  const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, skills: selectedSkills.map(s => s.id)};
   sending = true; hidePop(); updateComposer();
   try {
-    const id = await call("send", request);
+    let id = await call("send", request);
+    if (id?.approvalId) {
+      const ticket = id;
+      const allow = revision === navVersion && await confirmTurn(ticket);
+      id = await call("approval.resolve",{id:ticket.approvalId,allow});
+      if (!allow) { toast("已取消启动，草稿已保留"); return; }
+    }
     delete drafts[key]; setPref("drafts", drafts);
     if (revision === navVersion && page === "chat") {
       // Opening a thread normally saves the current draft. This one has just been submitted.
-      input.value = ""; selectedSkills = [];
+      input.value = ""; selectedSkills = []; recipientId = "";
       await openThread(id,true);
       if (threadId === id) $("#prompt")?.focus();
     }
@@ -237,6 +251,12 @@ function resetOptions(list) {
     button.tabIndex = -1;
   });
   combo?.resetSelection();
+}
+function confirmTurn(ticket) {
+  modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
+    <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p><p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
+    <div class="form-actions"><button class="secondary" data-act="close" autofocus>拒绝</button><button class="primary" data-act="approve-once">允许本轮</button></div>`);
+  return new Promise(resolve => { consentAnswer = resolve; });
 }
 function hidePop(restore = false) {
   if (popType) {
@@ -273,7 +293,8 @@ function pick(type, anchor) {
   hidePop();
   const h = profile(harnessId);
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
-    p.available ? p.model || protocol(p.adapter).name : "未找到可执行文件",p.id === harnessId)).join("") + '<hr class="menu-divider">' +
+    p.available ? p.model || protocol(p.adapter).name : "未找到可执行文件","base:" + p.id === defaultAgentId)).join("") +
+    data.agents.filter(a => !a.builtin && a.enabled).map(a => menuItem("use-agent",a.id,"user",a.name,profile(a.harnessId).name + " · " + a.remit,a.id === defaultAgentId)).join("") + '<hr class="menu-divider">' +
     menuItem("settings","","settings","配置 Harness"));
   if (type === "choose-perm") {
     pop(type, anchor, protocol(h.adapter).modes.map(mode => menuItem("use-perm",mode.id,"shield",mode.name,mode.detail,permission === mode.id)).join(""));
@@ -309,13 +330,14 @@ function modal(html, wide = false) {
   if (!dialog.open) dialog.showModal();
   (dialog.querySelector("[autofocus]") || dialog.querySelector("input") || dialog.querySelector("button"))?.focus();
 }
-function closeModal() {
+function closeModal(approved = false) {
   searchVersion++;
   const dialog = $("#overlay");
   if (dialog.open) {
     releaseCombo(); dialog.close(); dialog.replaceChildren();
     if (modalReturn?.isConnected) modalReturn.focus();
     modalReturn = null;
+    if (consentAnswer) { const answer = consentAnswer; consentAnswer = null; answer(approved === true); }
   }
 }
 $("#overlay").addEventListener("cancel", event => { event.preventDefault(); closeModal(); });
@@ -361,8 +383,20 @@ async function act(action, id, element) {
     case "choose-skill":
       if (popType === action) hidePop(); else await chooseSkills(element);
       break;
+    case "approve-once": closeModal(true); break;
+    case "clear-recipient": recipientId = ""; saveDraft(); updateComposer(); $("#prompt").focus(); break;
+    case "mention-agent": {
+      const input = $("#prompt"), cut = inlineTrigger(input.value,input.selectionStart);
+      if (!cut || cut.kind !== "@") break;
+      recipientId = id;
+      input.setRangeText("",cut.start,input.selectionStart,"end");
+      hidePop(); updateComposer(); adjustInput(); saveDraft(); input.focus(); break;
+    }
+    case "use-agent":
+      defaultAgentId = id; harnessId = agentById(id).harnessId; permission = agentById(id).permission;
+      hidePop(); updateComposer(); saveDraft(); $("#prompt").focus(); break;
     case "use-harness":
-      harnessId = id; setPref("harness", id); normalizePermission(); hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
+      defaultAgentId = "base:" + id; harnessId = id; setPref("harness", id); normalizePermission(); hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
     case "use-perm": permission = id; hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
     case "use-skill": {
       const s = skillList.find(s => s.id === id);
@@ -370,7 +404,8 @@ async function act(action, id, element) {
       if (selectedSkills.some(s => s.id === id)) selectedSkills = selectedSkills.filter(s => s.id !== id);
       else selectedSkills = [...selectedSkills, {id: s.id, name: s.name}];
       const input = $("#prompt");
-      input.value = input.value.replace(/(^|\s)\/[^\s/]*$/, "$1");
+      const token = inlineTrigger(input.value,input.selectionStart);
+      if (token?.kind === "/") input.setRangeText("",token.start,input.selectionStart,"end");
       hidePop(); updateComposer(); adjustInput(); saveDraft(); input.focus(); break;
     }
     case "remove-skill": selectedSkills = selectedSkills.filter(s => s.id !== id); updateComposer(); saveDraft(); break;
@@ -407,10 +442,18 @@ document.addEventListener("input", event => {
   const sendButton = $('.send-btn[data-act="send"]');
   if (sendButton) sendButton.disabled = sending || !input.value.trim();
   if (event.isComposing || composing) return;
-  const match = /(?:^|\s)\/([^\s/]*)$/.exec(input.value);
-  if (match) {
-    if (popType === "choose-skill") { $("#skill-filter").value = match[1]; drawSkills(match[1]); }
-    else void chooseSkills($('[data-act="choose-skill"]'),match[1],true).catch(report);
+  const token = inlineTrigger(input.value,input.selectionStart);
+  if (token?.kind === "@") {
+    if (popType !== "choose-agent-mention") {
+      hidePop(); pop("choose-agent-mention",input,'<div id="agent-options" aria-label="本轮接收者"></div>');
+      attachCombo(input,$("#agent-options"));
+    }
+    const rows = data.agents.filter(a => a.enabled && (a.name + " " + a.remit + " " + profile(a.harnessId).name).toLocaleLowerCase().includes(token.query.toLocaleLowerCase()));
+    $("#agent-options").innerHTML = rows.map(a => menuItem("mention-agent",a.id,"user",a.name,profile(a.harnessId).name)).join("") || '<div class="no-results">没有匹配的 Agent</div>';
+    resetOptions($("#agent-options"));
+  } else if (token?.kind === "/") {
+    if (popType === "choose-skill") { $("#skill-filter").value = token.query; drawSkills(token.query); }
+    else void chooseSkills($('[data-act="choose-skill"]'),token.query,true).catch(report);
   } else hidePop();
 });
 document.addEventListener("submit", event => {

@@ -132,3 +132,8 @@ function firstAppearance(seen, key, incoming, reducedMotion) {
   seen.add(key);
   return first && incoming && !reducedMotion;
 }
+
+function inlineTrigger(text, caret) {
+  const match = /(?:^|[\s，。！？、])([@/])([^\s@/，。！？、]*)$/.exec(text.slice(0,caret));
+  return match ? {kind:match[1],query:match[2],start:caret-match[2].length-1} : null;
+}

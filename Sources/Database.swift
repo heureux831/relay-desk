@@ -92,6 +92,10 @@ final class Database {
             if try !rows("PRAGMA table_info(threads)").contains(where: { $0.string("name") == "defaultAgentId" }) {
                 try execute("ALTER TABLE threads ADD COLUMN defaultAgentId TEXT REFERENCES agents(id)")
             }
+            let messageColumns = try rows("PRAGMA table_info(messages)").map { $0.string("name") }
+            for column in ["agentId","agentName","agentSnapshot","harnessId"] where !messageColumns.contains(column) {
+                try execute("ALTER TABLE messages ADD COLUMN \(column) TEXT")
+            }
         }
     }
 

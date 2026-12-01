@@ -44,3 +44,10 @@ test("只有首次实时消息入场，历史、重复消息和减弱动态效�
   assert.equal(page.atBottom({scrollHeight:801,clientHeight:500,scrollTop:298}),true);
   assert.equal(page.atBottom({scrollHeight:801,clientHeight:500,scrollTop:235}),false);
 });
+
+test("@ 和 / 只在当前光标处识别，邮件和路径保留原文", () => {
+  assert.equal(page.inlineTrigger("请处理，@后端 abc",7)?.query,"后端");
+  assert.equal(page.inlineTrigger("dev@example",11),null);
+  assert.equal(page.inlineTrigger("src/path",8),null);
+  assert.equal(page.inlineTrigger("/code",5)?.kind,"/");
+});

@@ -238,3 +238,6 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .tool-choices { display: flex; flex-wrap: wrap; gap: 8px 14px }
 .tool-choices label { display: inline-flex; align-items: center; gap: 4px }
 .tool-choices input { width: auto }
+
+.approval-prompt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow: auto }
+.recipient-tag { margin-bottom: 6px }

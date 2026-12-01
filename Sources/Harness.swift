@@ -94,10 +94,11 @@ struct LaunchPlan {
         }
     }
 
-    init(profile: Record, permission: String, session: String) throws {
+    init(profile: Record, permission: String, session: String, tools requestedTools: [String]? = nil, role: String = "") throws {
         adapter = profile.string("adapter")
         priorSession = session
-        try Self.validate(adapter: adapter, permission: permission)
+        guard let kind = Adapter(rawValue: adapter) else { throw DeskError("未知协议。") }
+        let effectiveTools = try kind.validatedTools(requestedTools, mode: permission)
         guard let url = Self.locate(profile.string("executable")) else {
             throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在 Harness 设置中填写命令或绝对路径。")
         }
@@ -113,10 +114,11 @@ struct LaunchPlan {
             args.append("-")
         case "claude":
             // Headless Claude receives a bounded set of built-in tools. No approval dialog is needed.
-            let tools = permission == "read" ? "Read,Glob,Grep" : "Read,Glob,Grep,Edit,Write"
+            let tools = (effectiveTools ?? []).joined(separator: ",")
             args = ["--print", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
                     "--permission-mode", permission == "read" ? "plan" : "acceptEdits", "--tools", tools,
                     "--strict-mcp-config", "--permission-prompts", "none"]
+            if !role.isEmpty { args += ["--append-system-prompt", role] }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         case "gemini":
@@ -130,7 +132,7 @@ struct LaunchPlan {
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--session", session] }
         case "copilot":
-            let available = permission == "read" ? "view,glob,grep" : "view,glob,grep,edit,create,apply_patch"
+            let available = (effectiveTools ?? []).joined(separator: ",")
             args = ["--output-format", "json", "--no-ask-user", "--available-tools=" + available,
                     "--allow-tool=" + (permission == "read" ? "read" : "read,write")]
             if !model.isEmpty { args += ["--model", model] }

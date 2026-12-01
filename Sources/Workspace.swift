@@ -20,6 +20,7 @@ final class Workspace {
     let root: URL
     let db: Database
     let catalog: SkillCatalog
+    var consents: [String: PendingConsent] = [:]
     private let lock: Int32
     private var turns: [String: ActiveTurn] = [:]
     var notify: ((String, Record) -> Void)?
@@ -171,17 +172,22 @@ final class Workspace {
     }
 
     @discardableResult
-    func send(_ input: Record, task: Record? = nil, nextAt: Double? = nil) throws -> String {
+    func send(_ input: Record, task: Record? = nil, nextAt: Double? = nil, consent: String? = nil) throws -> String {
         let text = try input.required("text", "消息不能为空。")
         let fresh = input.string("threadId").isEmpty
         let id = fresh ? identifier() : input.string("threadId")
         guard turns[id] == nil else { throw DeskError("上一轮仍在运行。") }
         let old: Record = fresh ? [:] : try db.first("SELECT * FROM threads WHERE id=?", [id])
+        let route = try route(input,previous:old)
+        if consent != nil || route.agent.string("approval") == "confirm" {
+            guard consent == (try consentScope(route,previous:old)) else {
+                throw DeskError("需要重新确认本轮配置，CLI 尚未启动。")
+            }
+        }
         let project = fresh ? input.string("projectId") : old.string("projectId")
         let folder = try projectFolder(project) ?? root.appendingPathComponent("workspaces/\(id)", isDirectory: true)
         if project.isEmpty { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        let profile = try db.first("SELECT * FROM harnesses WHERE id=?", [input.string("harnessId")])
-        let permission = input.string("permission")
+        let profile = route.profile, permission = route.mode
         let requested = input["skills"] as? [String] ?? []
         let available = requested.isEmpty ? [] : try skills(project: project)
         let selected = try requested.map { key -> Skill in
@@ -190,11 +196,11 @@ final class Workspace {
             }
             return skill
         }
-        let key = try encoded([profile.string("id"), profile.string("adapter"), profile.string("executable"),
-                               profile.string("model"), profile.string("arguments"), permission] + requested)
+        let key = try encoded([route.snapshot] + requested)
         let session = old.string("sessionKey") == key ? old.string("sessionId") : ""
-        let plan = try LaunchPlan(profile: profile, permission: permission, session: session)
+        let plan = try LaunchPlan(profile: profile, permission: permission, session: session, tools:route.tools, role:route.role)
         var prompt = !fresh && session.isEmpty ? try replay(threadId: id) : ""
+        if !route.role.isEmpty && plan.adapter != "claude" { prompt = route.role + "\n\n" + prompt }
         for skill in selected { prompt += try skill.instructions() + "\n\n" }
         prompt += prompt.isEmpty ? text : "Current user request:\n" + text
         let now = timestamp()
@@ -202,16 +208,17 @@ final class Workspace {
         let messageID: Int64 = try db.transaction {
             if fresh {
                 let title = task?.string("name") ?? String(text.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(44))
-                try db.execute("INSERT INTO threads(id,projectId,title,harnessId,permission,updated) VALUES(?,?,?,?,?,?)",
-                               [id, nullable(project), title, profile.string("id"), permission, now])
+                try db.execute("INSERT INTO threads(id,projectId,title,harnessId,permission,updated,defaultAgentId) VALUES(?,?,?,?,?,?,?)",
+                               [id, nullable(project), title, route.defaultAgent.string("harnessId"), route.defaultMode, now, route.defaultAgent.string("id")])
             } else {
-                try db.execute("UPDATE threads SET harnessId=?,permission=?,updated=?,sessionId='',sessionKey='' WHERE id=?",
-                               [profile.string("id"), permission, now, id])
+                try db.execute("UPDATE threads SET defaultAgentId=?,harnessId=?,permission=?,updated=?,sessionId='',sessionKey='' WHERE id=?",
+                               [route.defaultAgent.string("id"),route.defaultAgent.string("harnessId"), route.defaultMode, now, id])
             }
             for (role, body, status) in [("user", text, "done"), ("assistant", "", "running")] {
                 try db.execute("""
-                    INSERT INTO messages(threadId,role,body,status,harness,permission,skills,created) VALUES(?,?,?,?,?,?,?,?)
-                    """, [id, role, body, status, profile.string("name"), permission, names, now])
+                    INSERT INTO messages(threadId,role,body,status,harness,permission,skills,created,agentId,agentName,agentSnapshot,harnessId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """, [id, role, body, status, profile.string("name"), permission, names, now,
+                          route.agent.string("id"),route.agent.string("name"),route.snapshot,profile.string("id")])
             }
             let message = try db.first("SELECT last_insert_rowid() AS id")["id"] as! Int64
             if let task {

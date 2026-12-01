@@ -124,6 +124,34 @@ func exercise(_ base: URL, resources: URL) throws {
         try desk.send(["text": "test", "harnessId": "stdio", "permission": "read"])
         throw DeskError("未拦截错误权限")
     } catch let error as DeskError { try check(error.message.contains("不支持"), "拒绝不适用的权限") }
+    var specialist = try desk.agentDraft(["description":"负责接口的后端开发","harnessId":"claude"])
+    specialist["tools"] = ["Read"]
+    let agent = try desk.saveAgent(specialist)
+    let primary = try desk.send(["text":"new default","defaultAgentId":"base:codex","permission":"read"])
+    _ = try wait(primary)
+    let order: Record = ["threadId":primary,"text":"inspect the fixture","recipientId":agent,"permission":"read"]
+    func ticket() throws -> String { try (desk.submitTurn(order) as! Record).string("approvalId") }
+    func refused(_ f: () throws -> Any) -> Bool { do { _ = try f(); return false } catch { return true } }
+    let before = try desk.db.rows("SELECT id FROM messages WHERE threadId=?",[primary]).count
+    let denied = try ticket()
+    _ = try desk.resolveConsent(["id":denied,"allow":false])
+    try check(try desk.db.rows("SELECT id FROM messages WHERE threadId=?",[primary]).count == before,"拒绝不启动")
+    try check(refused { try desk.resolveConsent(["id":denied,"allow":true]) },"确认一次有效")
+    let changedTicket = try ticket()
+    specialist["id"] = agent; specialist["boundary"] = "只处理测试"; _ = try desk.saveAgent(specialist)
+    try check(refused { try desk.resolveConsent(["id":changedTicket,"allow":true]) },"修改岗位后旧确认失效")
+    try check(refused { try desk.send(order) },"不能跳过审批")
+    _ = try desk.resolveConsent(["id":try ticket(),"allow":true])
+    let assigned = try wait(primary), assignedCall = try lastCall(), args = assignedCall["args"] as! [String]
+    try check(assigned.string("agentId") == agent && args.contains("Read") && !args.contains("--resume") &&
+        args.contains(where: { $0.contains("只处理测试") }),"角色、工具和独立的原生会话")
+    specialist["name"] = "新岗位"; _ = try desk.saveAgent(specialist)
+    let history = try (desk.thread(primary)["messages"] as! [Record]).last!
+    try check(history.string("agentName") == "后端开发" && !history.string("agentSnapshot").contains("新岗位"),"不可变历史")
+    try desk.send(["threadId":primary,"text":"back to default"])
+    try check(try wait(primary).string("agentId") == "base:codex","普通消息回默认")
+    try desk.toggleAgent(["id":agent,"enabled":false])
+    try check(refused { try desk.submitTurn(order) },"不能派单给停用 Agent")
     let bad = try desk.send(["text": "FAIL_THIS_TURN", "harnessId": "codex", "permission": "read"])
     try check(try wait(bad).string("error") == "fixture failure", "执行失败详情")
     let stop = try desk.send(["text": "WAIT_FOR_STOP", "harnessId": "stdio", "permission": "own"])
