@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 enum Adapter: String, CaseIterable {
-    case codex, claude, gemini, opencode, stdio
+    case codex, claude, gemini, opencode, copilot, stdio
 
     var name: String {
         switch self {
@@ -10,6 +10,7 @@ enum Adapter: String, CaseIterable {
         case .claude: return "Claude Code"
         case .gemini: return "Gemini CLI"
         case .opencode: return "OpenCode"
+        case .copilot: return "GitHub Copilot CLI"
         case .stdio: return "标准输入 / 输出"
         }
     }
@@ -21,6 +22,7 @@ enum Adapter: String, CaseIterable {
         case .claude: choices = [("read","只读","仅开放读取和搜索工具"), ("edit","允许编辑","开放读取、编辑和写入工具")]
         case .gemini: choices = [("plan","计划模式","Gemini 的 plan 审批模式"), ("edit","允许编辑","Gemini 的 auto_edit 审批模式")]
         case .opencode: choices = [("plan","计划模式","使用 OpenCode 的 plan agent 和本机权限规则"), ("build","构建模式","使用 OpenCode 的 build agent 和本机权限规则")]
+        case .copilot: choices = [("read","只读","仅开放查看和搜索工具"), ("edit","允许编辑","增加创建和编辑文件的工具")]
         case .stdio: choices = [("own","CLI 自管","由自定义命令管理文件和工具权限")]
         }
         return choices.map { ["id": $0.0, "name": $0.1, "detail": $0.2] }
@@ -99,6 +101,12 @@ struct LaunchPlan {
             args = ["run", "--format", "json", "--agent", permission]
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--session", session] }
+        case "copilot":
+            let available = permission == "read" ? "view,glob,grep" : "view,glob,grep,edit,create,apply_patch"
+            args = ["--output-format", "json", "--no-ask-user", "--available-tools=" + available,
+                    "--allow-tool=" + (permission == "read" ? "read" : "read,write")]
+            if !model.isEmpty { args += ["--model", model] }
+            if !session.isEmpty { args += ["--resume", session] }
         default:
             args = strings(profile.string("arguments"))
         }
@@ -145,6 +153,23 @@ struct RunTranscript {
         case "claude": claude(event)
         case "gemini": gemini(event)
         case "opencode": openCode(event)
+        case "copilot": copilot(event)
+        default: break
+        }
+    }
+
+    private mutating func copilot(_ event: Record) {
+        guard event.string("agentId").isEmpty else { return }
+        let data = event["data"] as? Record ?? [:]
+        if let id = data.string("sessionId").nonempty ?? event.string("sessionId").nonempty { session = id }
+        switch event.string("type") {
+        case "assistant.message_delta": partial += data.string("deltaContent")
+        case "assistant.message":
+            if let full = data.string("content").nonempty { commit(full) }
+        case "tool.execution_start": trace(data.string("toolName"))
+        case "session.error": failure = data.string("message").nonempty ?? "GitHub Copilot CLI 执行失败。"
+        case "result" where event.string("resultType") == "error":
+            failure = event.string("message").nonempty ?? data.string("message").nonempty ?? "GitHub Copilot CLI 执行失败。"
         default: break
         }
     }

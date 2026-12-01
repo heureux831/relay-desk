@@ -59,7 +59,7 @@ struct SkillCatalog {
     func discover(project: URL?, plugins: [Record]) -> [Skill] {
         var skills: [Skill] = []
         if let project {
-            for directory in [".agents/skills", ".claude/skills", ".codex/skills", ".gemini/skills", ".opencode/skills"] {
+            for directory in [".agents/skills", ".claude/skills", ".codex/skills", ".gemini/skills", ".opencode/skills", ".github/skills"] {
                 skills += inFolder(project.appendingPathComponent(directory), source: "项目")
             }
         }
@@ -67,7 +67,7 @@ struct SkillCatalog {
             skills += pluginSkills(at: URL(fileURLWithPath: plugin.string("path")), name: plugin.string("name"))
         }
         for (directory, source) in [(".agents/skills", "个人"), (".codex/skills", "Codex"), (".claude/skills", "Claude Code"),
-                                    (".gemini/skills", "Gemini CLI"), (".config/opencode/skills", "OpenCode")] {
+                                    (".gemini/skills", "Gemini CLI"), (".config/opencode/skills", "OpenCode"), (".copilot/skills", "Copilot")] {
             skills += inFolder(home.appendingPathComponent(directory), source: source)
         }
         var seen = Set<String>()

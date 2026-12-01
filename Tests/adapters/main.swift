@@ -13,6 +13,12 @@ struct Example {
 }
 let session = "846fe441-2b4d-4ba8-8baf-e93720cbf5a4"
 let samples = [
+    Example(adapter: "copilot", readOption: "--available-tools=view,glob,grep", editOption: "--allow-tool=read,write", resumeFlag: "--resume",
+            events: [["type":"session.start","data":["sessionId":session]], ["type":"tool.execution_start","data":["toolName":"view"]],
+                     ["type":"assistant.message_delta","data":["deltaContent":"Hello "]],
+                     ["type":"assistant.message","agentId":"child","data":["content":"nested"]],
+                     ["type":"assistant.message","data":["content":"Hello 你好"]]],
+            errorEvent: ["type":"session.error","data":["message":"offline"]]),
     Example(adapter: "opencode", readOption: "plan", editOption: "build", resumeFlag: "--session",
             events: [["type":"step_start","sessionID":session],
                      ["type":"tool_use","sessionID":session,"part":["tool":"read","state":["status":"completed"]]],
