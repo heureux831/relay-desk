@@ -5,7 +5,7 @@ import WebKit
 func runSmoke() async throws {
     let files = FileManager.default
     let project = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-    let resources = project.appendingPathComponent("build/Relay Desk.app/Contents/Resources", isDirectory: true)
+    let resources = project.appendingPathComponent("Resources", isDirectory: true)
     let base = files.temporaryDirectory.appendingPathComponent("relay-window-" + identifier())
     defer { try? files.removeItem(at: base) }
     let desk = try Workspace(root: base.appendingPathComponent("state"), resources: resources, home: base)

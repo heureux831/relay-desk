@@ -1,0 +1,22 @@
+name: Build macOS milestone
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test the selected revision
+        run: ./test.sh --desktop
+      - name: Build and archive the universal app
+        run: |
+          ./build.sh
+          ditto -c -k --keepParent "build/Relay Desk.app" build/Relay-Desk-macOS.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Relay-Desk-macOS
+          path: build/Relay-Desk-macOS.zip
+          if-no-files-found: error

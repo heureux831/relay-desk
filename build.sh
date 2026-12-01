@@ -10,4 +10,11 @@ xcrun lipo -create build/RelayDesk-arm64 build/RelayDesk-x86_64 -output "$app/Co
 cp Info.plist "$app/Contents/Info.plist"
 cp -R Resources/. "$app/Contents/Resources/"
 codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+binary="$app/Contents/MacOS/RelayDesk"
+xcrun lipo "$binary" -verify_arch arm64 x86_64
+for arch in arm64 x86_64; do
+  minimum="$(otool -arch "$arch" -l "$binary" | awk '$1 == "minos" {print $2}')"
+  [[ "$minimum" == "13.0" || "$minimum" == "13.0.0" ]]
+done
 echo "$PWD/$app"

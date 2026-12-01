@@ -6,14 +6,7 @@
 
 ## 开始使用
 
-在 macOS 13 或更新版本上，安装 Xcode Command Line Tools，并在终端安装、登录至少一种想使用的 CLI。在本仓库目录运行以下命令。
-
-```sh
-./build.sh
-open "build/Relay Desk.app"
-```
-
-构建出的通用应用包同时支持 Apple Silicon 和 Intel Mac，可以拖到「应用程序」中。桌面端使用 Swift、AppKit、WebKit 和 SQLite，运行时加载应用包内的界面资源。
+在 macOS 13 或更新版本上，将已构建的 `Relay Desk.app` 拖到「应用程序」中，安装并登录至少一种想使用的 CLI，再打开工作台。通用应用包支持 Apple Silicon 和 Intel Mac。
 
 1. 点「新建对话」开始独立聊天，或点「打开项目文件夹」，再点项目旁的 **＋** 新建项目对话。
 2. 在输入框底部选择 Harness 和权限。输入 **/** 或点 **Skill** 可搜索并附加多项技能。
@@ -56,11 +49,15 @@ open "build/Relay Desk.app"
 
 ```sh
 ./test.sh              # 单元测试、SQLite 和 CLI 子进程集成测试
-./test.sh --desktop    # 加测应用打包、签名与原生 WKWebView 用户流程
+./test.sh --desktop    # 直接从源码资源验证原生 WKWebView 用户流程
 ./test.sh --installed  # 加测已安装的 Codex、Claude Code、Gemini CLI
 ```
 
-六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。GitHub Actions 在每次推送和拉取请求上运行桌面测试，并保留构建出的应用包。
+六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。每次推送和拉取请求都会在 GitHub Actions 中运行单元、集成和原生窗口测试。
+
+## 大版本构建
+
+大版本功能完成并通过测试后，在 GitHub Actions 中手动运行 **Build macOS milestone**。工作流会对选定版本重新运行测试，生成通用应用包，校验签名、架构和最低系统版本，并上传 `Relay-Desk-macOS.zip`。本地构建同一应用可在仓库目录运行 `./build.sh`，产物位于 `build/Relay Desk.app`。
 
 ## 设计与协议参考
 
