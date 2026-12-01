@@ -4,7 +4,7 @@
 
 | 产品 | 观察到的交互 | Relay Desk 的取舍 |
 | --- | --- | --- |
-| T3 Code | 侧栏组织会话；独立对话有自己的工作目录。输入框用斜杠调用技能，项目设置可以挂载外部仓库。[会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md) · [输入框](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md) · [多仓库项目](https://github.com/pingdotgg/t3code/blob/main/docs/user/multi-repo-projects.md) | 侧栏将常用命令、项目和独立对话分组。项目行的加号新建对话，文件夹按钮打开项目设置。在输入框保留当前编程工具、权限和技能。 |
+| T3 Code | 侧栏组织会话；独立对话有自己的工作目录。输入框用斜杠调用技能，项目设置可以挂载外部仓库。[会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md) · [输入框](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md) · [多仓库项目](https://github.com/pingdotgg/t3code/blob/main/docs/user/multi-repo-projects.md) | 侧栏将常用命令、项目和独立对话分组。项目行的加号新建对话，文件夹按钮打开项目设置。在输入框保留当前编程工具、权限和技能。[T3 Code 权限菜单](https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md) |
 | Codex | 项目菜单可添加文件夹、指定主目录。新对话从主目录启动，项目级技能等配置从主目录发现。[项目与对话](https://learn.chatgpt.com/docs/projects) | 项目拥有稳定 ID，文件夹配置与对话、自动任务的归属分开。主目录决定进程工作目录和项目技能来源，其他目录按所选工具的原生能力传入。 |
 | Claude Code | 用户可以按范围维护长期指令，通过记忆入口查看、编辑已保存内容，也可控制自动记忆。[记忆文档](https://code.claude.com/docs/en/memory) | 在工具之间共享用户明确保存的记忆。输入框提供本轮预览和开关，修改一条记忆即可影响之后的适用对话。 |
 

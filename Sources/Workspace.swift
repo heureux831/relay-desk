@@ -166,8 +166,10 @@ final class Workspace {
         let route = try route(input,previous:old)
         let project = fresh ? input.string("projectId") : old.string("projectId")
         let paths = try turnFolders(project, route:route)
+        let memories = try turnMemories(input,project:project,thread:old.string("id"))
+        let memoryKey = try memories.fingerprint()
         if consent != nil || route.agent.string("approval") == "confirm" {
-            guard consent == (try consentScope(route,previous:old,folders:paths)) else {
+            guard consent == (try consentScope(route,previous:old,folders:paths,memoryKey:memoryKey)) else {
                 throw DeskError("需要重新确认本轮配置，CLI 尚未启动。")
             }
         }
@@ -182,7 +184,7 @@ final class Workspace {
             }
             return skill
         }
-        let key = try encoded([route.snapshot, try encoded(paths)] + requested)
+        let key = try encoded([route.snapshot, try encoded(paths), memoryKey] + requested)
         let session = old.string("sessionKey") == key ? old.string("sessionId") : ""
         let plan = try LaunchPlan(profile: profile, permission: permission, session: session, tools:route.tools, role:route.role, additionalFolders:Array(paths.dropFirst()))
         var prompt = !fresh && session.isEmpty ? try replay(threadId: id) : ""
@@ -190,6 +192,7 @@ final class Workspace {
         if paths.count > 1 {
             prompt += "Project folders (primary first), within the current tool permissions:\n" + (try encoded(paths)) + "\n\n"
         }
+        prompt += try memories.prompt()
         for skill in selected { prompt += try skill.instructions() + "\n\n" }
         prompt += prompt.isEmpty ? text : "Current user request:\n" + text
         let now = timestamp()

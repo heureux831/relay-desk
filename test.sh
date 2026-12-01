@@ -12,7 +12,7 @@ database=Sources/Database.swift
 suite storage "$database"
 suite skills "$database" Sources/Skills.swift
 suite adapters "$database" Sources/Harness.swift Sources/Metering.swift
-core=("$database" Sources/Harness.swift Sources/Metering.swift Sources/Skills.swift Sources/Workspace.swift Sources/ProjectFolders.swift Sources/Agents.swift Sources/Usage.swift)
+core=("$database" Sources/Harness.swift Sources/Metering.swift Sources/Skills.swift Sources/Workspace.swift Sources/ProjectFolders.swift Sources/Memories.swift Sources/Agents.swift Sources/Usage.swift)
 suite core "${core[@]}"
 suite agents "${core[@]}"
 suite usage "${core[@]}"

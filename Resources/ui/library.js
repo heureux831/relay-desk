@@ -5,6 +5,7 @@ function pageHeader(title, detail, action, label) {
     <button class="primary push" data-act="${action}">${ico("plus")}${e(label)}</button></div>`;
 }
 function renderLibrary() {
+  if (page === "memory") { renderMemories(); return; }
   if (page === "usage") { renderUsage(); return; }
   if (page === "agents") { renderAgents(); return; }
   let title, content;
@@ -90,6 +91,7 @@ function updateTaskFields(selected) {
   $("#schedule-help").textContent = $('select[name="cadence"]').value === "hourly" ? "每小时按时间中的分钟数执行。" : "";
 }
 async function submitForm(form) {
+  if (form.dataset.kind === "memory") { await submitMemory(form); return; }
   if (form.dataset.kind === "appointment") { await draftAppointment(form); return; }
   const value = Object.fromEntries(new FormData(form));
   if (form.dataset.kind === "agent") value.tools = form.querySelector(".tool-choices") ? [...form.querySelectorAll("[name=tool]:checked")].map(input => input.value) : null;

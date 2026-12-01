@@ -68,6 +68,13 @@ final class Database {
                   updated REAL NOT NULL, sessionId TEXT NOT NULL DEFAULT '', sessionKey TEXT NOT NULL DEFAULT '')
                 """)
             try execute("""
+                CREATE TABLE IF NOT EXISTS memories (
+                  id TEXT PRIMARY KEY, body TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+                  projectId TEXT REFERENCES projects(id) ON DELETE CASCADE, threadId TEXT REFERENCES threads(id) ON DELETE CASCADE,
+                  updated REAL NOT NULL, CHECK(projectId IS NULL OR threadId IS NULL))
+                """)
+            try execute("CREATE INDEX IF NOT EXISTS memories_scope ON memories(enabled,projectId,threadId)")
+            try execute("""
                 CREATE TABLE IF NOT EXISTS messages (
                   id INTEGER PRIMARY KEY, threadId TEXT NOT NULL REFERENCES threads(id), role TEXT NOT NULL,
                   body TEXT NOT NULL, status TEXT NOT NULL, harness TEXT NOT NULL, permission TEXT NOT NULL,

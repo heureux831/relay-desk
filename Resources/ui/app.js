@@ -3,6 +3,7 @@
 let data = {agents: [], harnesses: [], adapters: [], projects: [], threads: [], plugins: [], tasks: [], running: []};
 let page = "chat", threadId = "", projectId = "", thread = null;
 let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
+let useMemory = true;
 let defaultAgentId = "", recipientId = "", consentAnswer = null;
 const agentById = id => data.agents.find(a => a.id === id);
 const actualAgent = () => agentById(recipientId || defaultAgentId);
@@ -18,7 +19,7 @@ const draftKey = () => threadId || "draft:" + projectId;
 const stoppingThreads = new Set();
 const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId));
 const busy = () => Boolean(threadId && data.running.includes(threadId));
-const titles = {usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "编程工具设置"};
+const titles = {memory: "记忆", usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "编程工具设置"};
 const starters = [
   {name: "梳理项目", icon: "map", color: "", prompt: "请梳理这个项目的入口、主要模块和数据流。"},
   {name: "审阅改动", icon: "review", color: "gold", prompt: "请审阅当前工作区的改动，指出可能的回归和遗漏的边界条件。"},
@@ -29,13 +30,14 @@ function saveDraft() {
   const input = $("#prompt");
   if (!input || page !== "chat") return;
   const defaultMode = protocol(profile(harnessId)?.adapter)?.modes[0].id;
-  if (!threadId && !input.value && !selectedSkills.length && !recipientId && defaultAgentId === "base:" + harnessId && harnessId === preferredHarness() && permission === defaultMode) {
+  if (!threadId && !input.value && useMemory && !selectedSkills.length && !recipientId && defaultAgentId === "base:" + harnessId && harnessId === preferredHarness() && permission === defaultMode) {
     delete drafts[draftKey()];
-  } else drafts[draftKey()] = {text: input.value, harnessId, defaultAgentId, recipientId, permission, skills: selectedSkills};
+  } else drafts[draftKey()] = {text: input.value, useMemory, harnessId, defaultAgentId, recipientId, permission, skills: selectedSkills};
   setPref("drafts", drafts);
 }
 function restoreDraft() {
   const draft = drafts[draftKey()] || {};
+  useMemory = draft.useMemory !== false;
   harnessId = profile(draft.harnessId)?.id || profile(thread?.harnessId)?.id || preferredHarness();
   defaultAgentId = draft.defaultAgentId || thread?.defaultAgentId || "base:" + harnessId;
   const home = agentById(defaultAgentId);
@@ -77,7 +79,7 @@ function renderNav() {
     <div class="sidenav-scroll"><div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
       <div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
-    </div><nav class="side-foot" aria-label="工作台管理">${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}
+    </div><nav class="side-foot" aria-label="工作台管理">${navItem("memory","memory","记忆")}${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}
     <button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}编程工具设置<small class="foot-count">${data.harnesses.filter(h => h.available).length} 可用</small></button></nav>`;
   if (sidebar.lastHTML === html) return;
   sidebar.lastHTML = html; sidebar.innerHTML = html;
@@ -157,7 +159,7 @@ function messageHTML(m) {
   return `<article class="message ${user ? "user" : "assistant"}" data-message="${m.id}"><div class="msg-meta">
     <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.agentName || m.harness)}</strong>
     <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e([m.agentName && m.agentName !== m.harness ? m.harness : "", modeName(m.permission)].filter(Boolean).join(" · "))}</span>` : ""}
-    <button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
+    <button class="icon-btn msg-remember" data-act="memory-from-message" data-id="${m.id}" title="保存为记忆" aria-label="保存为记忆">${ico("memory")}</button><button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
     ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
     ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
 }
@@ -211,14 +213,18 @@ function updateComposer() {
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
   const roots = data.projects.find(p => p.id === projectId)?.folders || [];
   const adapter = protocol(profile(receiver?.harnessId || harnessId)?.adapter);
-  $("#folder-scope").textContent = roots.length > 1 ? (adapter?.multipleFolders ?
-    `使用 ${roots.length} 个项目文件夹` : `${adapter?.name || "当前工具"} 本轮仅传入主文件夹`) : "";
+  const readOnlyCodex = adapter?.id === "codex" && (receiver && !receiver.builtin ? receiver.permission : recipientId ? "read" : permission) === "read";
+  let folderHint = "";
+  if (roots.length > 1 && !adapter?.multipleFolders) folderHint = `${adapter?.name || "当前工具"} 本轮仅传入主文件夹`;
+  else if (roots.length > 1 && readOnlyCodex) folderHint = `以只读权限引用 ${roots.length - 1} 个附加目录`;
+  $("#folder-scope").textContent = folderHint;
   const issue = deliveryIssue();
   $("#delivery-issue").innerHTML = issue ? `<span>${e(issue.message)}</span> <button class="text-btn" data-act="${issue.action}">${issue.label}</button>` : "";
   const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
     <button class="chip-btn" data-act="choose-perm" ${recipientId || (home && !home.builtin) ? 'disabled title="本轮使用接收者的已配置权限"' : 'title="切换权限方案"'}>${ico("shield")}${e(modeName(receiver && !receiver.builtin ? receiver.permission : recipientId ? protocol(profile(receiver?.harnessId)?.adapter)?.modes[0]?.id : permission))}${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-skill" title="选择技能（/）">${ico("skill")}技能</button>
+    <button class="chip-btn" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}${useMemory ? "记忆" : "记忆已关"}</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
   const bar = $("#composer-bar");
@@ -230,7 +236,7 @@ async function send() {
   const input = $("#prompt"), text = input?.value.trim();
   if (!text || sending || busy() || deliveryIssue()) return;
   const revision = navVersion, key = draftKey();
-  const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, skills: selectedSkills.map(s => s.id)};
+  const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, useMemory, skills: selectedSkills.map(s => s.id)};
   sending = true; hidePop(); updateComposer();
   try {
     let id = await call("send", request);
@@ -243,7 +249,7 @@ async function send() {
     delete drafts[key]; setPref("drafts", drafts);
     if (revision === navVersion && page === "chat") {
       // Opening a thread normally saves the current draft. This one has just been submitted.
-      input.value = ""; selectedSkills = []; recipientId = "";
+      input.value = ""; useMemory = true; selectedSkills = []; recipientId = "";
       await openThread(id,true);
       if (threadId === id) $("#prompt")?.focus();
     }
@@ -269,6 +275,7 @@ function resetOptions(list) {
 function confirmTurn(ticket) {
   modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
     <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p>${(ticket.folders || []).slice(1).map(path => `<p>附加目录 · ${e(path)}</p>`).join("")}<p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
+    ${ticket.memories?.length ? `<details class="approval-memory"><summary>本轮记忆 · ${ticket.memories.length} 条</summary>${ticket.memories.map(memoryNote).join("")}</details>` : ""}
     <div class="form-actions"><button class="secondary" data-act="close" autofocus>拒绝</button><button class="primary" data-act="approve-once">允许本轮</button></div>`);
   return new Promise(resolve => { consentAnswer = resolve; });
 }
@@ -396,8 +403,10 @@ async function act(action, id, element) {
       setPref("closedProjects", [...closedProjects]); renderNav(); break;
     case "thread": await openThread(id); break;
     case "collapse": collapsed = !collapsed; setPref("collapsed", collapsed); renderNav(); renderHeader(); break;
-    case "usage": case "agents": case "tasks": case "plugins": case "settings": changePage(action); break;
+    case "memory": case "usage": case "agents": case "tasks": case "plugins": case "settings": changePage(action); break;
     case "search": searchDialog(); break;
+    case "memory-preview": case "memory-use": case "memory-new": case "memory-edit": case "memory-from-message": case "memory-filter":
+    case "memory-toggle": case "memory-delete": case "memory-confirm-delete": await memoryAction(action,id); break;
     case "close": closeModal(); break;
     case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;
     case "choose-skill":

@@ -16,6 +16,7 @@ func wait(_ id: String) throws {
         _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
     }
 }
+try desk.saveMemory(["scope":"project","ownerId":pid,"body":"日程的项目约定"])
 try desk.saveTask(["name": "日常检查", "prompt": "自动记录", "projectId": pid, "harnessId": "echo",
                    "permission": "own", "cadence": "weekdays", "clock": "09:00"])
 let task = try desk.db.first("SELECT * FROM tasks")
@@ -23,6 +24,8 @@ try desk.db.execute("UPDATE tasks SET nextAt=0")
 desk.tick(); desk.tick()
 let taskThread = try desk.db.first("SELECT * FROM tasks").string("lastThreadId")
 try wait(taskThread)
+let taskAnswer = try (desk.thread(taskThread)["messages"] as! [Record]).last!.string("body")
+try check(taskAnswer.contains("日程的项目约定"),"定时任务继承项目记忆")
 try check(try desk.thread(taskThread).string("projectId") == pid &&
           desk.db.rows("SELECT id FROM threads WHERE title='日常检查'").count == 1, "到点执行只生成一次项目会话")
 try desk.toggleTask(["id": task.string("id"), "enabled": false])
