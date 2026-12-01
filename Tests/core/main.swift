@@ -1,0 +1,149 @@
+import Darwin
+import Foundation
+
+func check(_ condition: @autoclosure () throws -> Bool, _ label: String) throws {
+    if try !condition() { throw DeskError("检查失败：\(label)") }
+}
+
+func until(_ check: () throws -> Bool) throws {
+    let limit = Date().addingTimeInterval(8)
+    while try !check() {
+        guard Date() < limit else { throw DeskError("等待 CLI 超时。") }
+        _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02))
+    }
+}
+
+let fixture = #"""
+#!/usr/bin/python3
+import json, os, sys, time
+from pathlib import Path
+base = Path(__file__).parent
+prompt = sys.stdin.read()
+with (base / 'calls.jsonl').open('a') as f:
+    f.write(json.dumps(dict(args=sys.argv[1:], prompt=prompt, cwd=os.getcwd())) + '\n')
+def emit(**event):
+    print(json.dumps(event), flush=True)
+if 'WAIT_FOR_STOP' in prompt:
+    print('working', flush=True)
+    time.sleep(60)
+elif 'FAIL_THIS_TURN' in prompt:
+    emit(type='turn.failed', error={'message':'fixture failure'})
+    sys.exit(2)
+elif Path(__file__).name == 'mock-codex':
+    emit(type='thread.started', thread_id='846fe441-2b4d-4ba8-8baf-e93720cbf5a4')
+    emit(type='item.started', item={'type':'command_execution','command':'fixture command'})
+    emit(type='item.completed', item={'type':'agent_message','text':'第一轮输出 · NeedleToken'})
+    emit(type='turn.completed')
+elif Path(__file__).name == 'mock-claude':
+    emit(type='system', session_id='ceeb8697-e57a-45a2-9026-0647fb2f85cd')
+    emit(type='stream_event', event={'type':'content_block_delta','delta':{'type':'text_delta','text':'部分'}})
+    emit(type='assistant', message={'content':[{'type':'text','text':'完整回复'}]})
+    emit(type='result', subtype='success', result='完整回复')
+else:
+    os.write(1, b'\xe4')
+    time.sleep(.12)
+    os.write(1, b'\xb8\xad\xe6\x96\x87')
+"""#
+
+func exercise(_ base: URL, resources: URL) throws {
+    let manager = FileManager.default
+    let root = base.appendingPathComponent("data")
+    let desk = try Workspace(root: root, resources: resources, home: base)
+    func wait(_ id: String) throws -> Record {
+        try until { (try desk.thread(id)["messages"] as! [Record]).last!.string("status") != "running" }
+        return (try desk.thread(id)["messages"] as! [Record]).last!
+    }
+    func lastCall() throws -> Record {
+        let data = try String(contentsOf: base.appendingPathComponent("calls.jsonl"), encoding: .utf8)
+        return try JSONSerialization.jsonObject(with: Data(data.split(separator: "\n").last!.utf8)) as! Record
+    }
+    let project = base.appendingPathComponent("工程 with spaces")
+    try manager.createDirectory(at: project, withIntermediateDirectories: true)
+    let pid = try desk.addProject(project)
+    try check(try desk.addProject(project) == pid, "重复添加同一项目")
+    for adapter in ["codex","claude","stdio"] {
+        let exe = base.appendingPathComponent("mock-" + adapter)
+        try fixture.write(to: exe, atomically: true, encoding: .utf8)
+        try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: exe.path)
+        try desk.saveHarness(["id": adapter, "name": adapter, "adapter": adapter, "executable": exe.path,
+                              "arguments": ["two words", "$literal"], "model": adapter == "codex" ? "sample-model" : ""])
+    }
+    let personal = base.appendingPathComponent(".agents/skills/personal")
+    try manager.createDirectory(at: personal, withIntermediateDirectories: true)
+    try "personal".write(to: personal.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    let projectSkill = project.appendingPathComponent(".claude/skills/custom")
+    try manager.createDirectory(at: projectSkill, withIntermediateDirectories: true)
+    try "---\nname: custom-project\ndescription: >\n  Project context.\n---\nPROJECT_SKILL_TEXT".write(
+        to: projectSkill.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    let ownSkill = try desk.skills(project: pid).first { $0.name == "custom-project" }!
+    try check(ownSkill.detail == "Project context.", "Skill 多行元数据")
+    let scope = try desk.skills(project: "")
+    try check(scope.contains(where: { $0.name == "personal" }) && !scope.contains(where: { $0.name == "custom-project" }), "Skill 的目录范围")
+    let kit = base.appendingPathComponent("pack/skills/imported")
+    try manager.createDirectory(at: kit, withIntermediateDirectories: true)
+    try "IMPORTED".write(to: kit.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    try desk.importPlugin(base.appendingPathComponent("pack"))
+    let imported = try desk.db.first("SELECT id FROM plugins WHERE name='pack'").string("id")
+    try check(try desk.skills(project: pid).contains { $0.name == "imported" }, "导入插件")
+    try desk.togglePlugin(imported, enabled: false)
+    try check(try !desk.skills(project: pid).contains { $0.name == "imported" }, "停用插件")
+    var input: Record = ["text": "初始问题", "projectId": pid, "harnessId": "codex", "permission": "read", "skills": [ownSkill.url.path]]
+    let thread = try desk.send(input)
+    let answer = try wait(thread)
+    let first = try lastCall()
+    func sameDirectory(_ path: String, _ url: URL) -> Bool {
+        var a = stat(), b = stat()
+        return stat(path, &a) == 0 && stat(url.path, &b) == 0 && a.st_ino == b.st_ino && a.st_dev == b.st_dev
+    }
+    try check(sameDirectory(first.string("cwd"), project), "项目工作目录")
+    try check(first.string("prompt").contains("PROJECT_SKILL_TEXT"), "Skill 注入")
+    try check((first["args"] as! [String]).contains("read-only") && (answer["activity"] as! [String]) == ["fixture command"], "Codex 权限和活动")
+    try check(try desk.search("needletoken").first?.string("id") == thread, "按回复正文搜索")
+    input["threadId"] = thread; input["text"] = "继续"
+    try desk.send(input); _ = try wait(thread)
+    let resumed = try lastCall()
+    try check((resumed["args"] as! [String]).contains("resume") && !resumed.string("prompt").contains("初始问题"), "同配置原生续聊")
+    input["permission"] = "edit"
+    try desk.send(input); _ = try wait(thread)
+    let changed = try lastCall()
+    try check(!(changed["args"] as! [String]).contains("resume") && (changed["args"] as! [String]).contains("workspace-write") &&
+              changed.string("prompt").contains("NeedleToken"), "改变权限时从历史重建")
+    input["harnessId"] = "claude"; input["skills"] = []; input["permission"] = "read"
+    try desk.send(input); let claude = try wait(thread)
+    let cross = try lastCall()
+    try check(claude.string("body") == "完整回复" && cross.string("prompt").contains("初始问题") &&
+              (cross["args"] as! [String]).contains("Read,Glob,Grep"), "跨 Harness 上下文及 Claude 去重")
+    try desk.send(input); _ = try wait(thread)
+    try check((try lastCall()["args"] as! [String]).contains("--resume"), "Claude 原生续聊")
+    let independent = try desk.send(["text": "独立", "harnessId": "stdio", "permission": "own"])
+    try check(try wait(independent).string("body") == "中文", "标准输出跨字节流")
+    let standard = try lastCall()
+    try check(sameDirectory(standard.string("cwd"), root.appendingPathComponent("workspaces/" + independent)) &&
+              (standard["args"] as! [String]) == ["two words", "$literal"], "独立目录及字面参数")
+    do {
+        try desk.send(["text": "test", "harnessId": "stdio", "permission": "read"])
+        throw DeskError("未拦截错误权限")
+    } catch let error as DeskError { try check(error.message.contains("不支持"), "拒绝不适用的权限") }
+    let bad = try desk.send(["text": "FAIL_THIS_TURN", "harnessId": "codex", "permission": "read"])
+    try check(try wait(bad).string("error") == "fixture failure", "执行失败详情")
+    let stop = try desk.send(["text": "WAIT_FOR_STOP", "harnessId": "stdio", "permission": "own"])
+    try until { ((try desk.thread(stop)["messages"] as! [Record]).last?.string("body") ?? "").contains("working") }
+    desk.stop(stop)
+    try check(try wait(stop).string("status") == "stopped", "取消运行")
+    try desk.db.execute("UPDATE messages SET status='running' WHERE id=(SELECT max(id) FROM messages)")
+}
+
+signal(SIGPIPE, SIG_IGN)
+let base = FileManager.default.temporaryDirectory.appendingPathComponent("relay-core-" + identifier())
+do {
+    defer { try? FileManager.default.removeItem(at: base) }
+    let resources = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+    try exercise(base, resources: resources)
+    let restarted = try Workspace(root: base.appendingPathComponent("data"), resources: resources, home: base)
+    try check(try restarted.search("NeedleToken").count > 0, "重启后可搜索历史消息")
+    try check(try restarted.db.rows("SELECT id FROM messages WHERE status='running'").isEmpty, "异常退出恢复")
+    print("PASS  会话、恢复、搜索、权限、Skills、插件、进程取消")
+} catch {
+    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+    exit(1)
+}

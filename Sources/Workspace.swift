@@ -1,0 +1,286 @@
+import Darwin
+import Foundation
+
+private final class ActiveTurn {
+    let run: AgentRun
+    let messageId: Int64
+    let sessionKey: String
+    var update: DispatchWorkItem?
+    var lastCheckpoint: Double = 0
+
+    init(run: AgentRun, messageId: Int64, sessionKey: String) {
+        self.run = run
+        self.messageId = messageId
+        self.sessionKey = sessionKey
+    }
+}
+
+// The native bridge, timer and runner callbacks enter on the main queue.
+final class Workspace {
+    let root: URL
+    let db: Database
+    let catalog: SkillCatalog
+    private let lock: Int32
+    private var turns: [String: ActiveTurn] = [:]
+    var notify: ((String, Record) -> Void)?
+
+    init(root: URL, resources: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws {
+        self.root = root
+        catalog = SkillCatalog(home: home)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let fd = open(root.appendingPathComponent("workspace.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw DeskError("无法打开数据目录。") }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            throw DeskError("另一个 Relay Desk 窗口正在使用此数据目录。")
+        }
+        lock = fd
+        db = try Database(at: root.appendingPathComponent("workspace.sqlite3"))
+        let kit = resources.appendingPathComponent("developer-kit").path
+        try db.transaction {
+            try db.execute("""
+                INSERT INTO plugins(id,name,detail,path,enabled) VALUES('developer-kit','开发工作流','梳理项目、审阅改动和规划实现步骤。',?,1)
+                ON CONFLICT(id) DO UPDATE SET path=excluded.path
+                """, [kit])
+            try db.execute("""
+                UPDATE messages SET status='stopped', error='应用已退出，本次运行中断。' WHERE status='running'
+                """)
+        }
+    }
+
+    deinit { close(lock) }
+
+    func state() throws -> Record {
+        let profiles = try db.rows("SELECT * FROM harnesses ORDER BY rowid").map { row -> Record in
+            var result = row
+            result["available"] = LaunchPlan.locate(row.string("executable")) != nil
+            result["arguments"] = strings(row.string("arguments"))
+            return result
+        }
+        let plugins = try db.rows("SELECT * FROM plugins ORDER BY rowid").map { row -> Record in
+            var result = row
+            result["count"] = catalog.pluginSkills(at: URL(fileURLWithPath: row.string("path")), name: row.string("name")).count
+            return result
+        }
+        return [
+            "projects": try db.rows("SELECT * FROM projects ORDER BY rowid DESC"),
+            "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,updated FROM threads ORDER BY updated DESC, rowid DESC"),
+            "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),
+            "harnesses": profiles, "plugins": plugins, "running": Array(turns.keys)
+        ]
+    }
+
+    func thread(_ id: String) throws -> Record {
+        var record = try db.first("SELECT id,projectId,title,harnessId,permission FROM threads WHERE id=?", [id])
+        record["messages"] = try db.rows("SELECT * FROM messages WHERE threadId=? ORDER BY id", [id]).map { row -> Record in
+            var item = row
+            item["skills"] = strings(row.string("skills"))
+            item["activity"] = strings(row.string("activity"))
+            if let active = turns[id], (row["id"] as? Int64) == active.messageId {
+                item["body"] = active.run.transcript.text
+                item["activity"] = active.run.transcript.activity
+            }
+            return item
+        }
+        return record
+    }
+
+    func search(_ query: String) throws -> [Record] {
+        try db.rows("""
+            SELECT t.id,t.title,p.name AS projectName,t.updated,
+              (SELECT substr(m.body, max(1,instr(lower(m.body),lower(?))-22),115) FROM messages m
+               WHERE m.threadId=t.id AND instr(lower(m.body),lower(?))>0 ORDER BY m.id DESC LIMIT 1) AS snippet
+            FROM threads t LEFT JOIN projects p ON p.id=t.projectId
+            WHERE instr(lower(t.title),lower(?))>0 OR EXISTS
+              (SELECT 1 FROM messages m WHERE m.threadId=t.id AND instr(lower(m.body),lower(?))>0)
+            ORDER BY t.updated DESC LIMIT 80
+            """, [query, query, query, query])
+    }
+
+    func addProject(_ folder: URL) throws -> String {
+        let url = folder.standardizedFileURL.resolvingSymlinksInPath()
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+            throw DeskError("请选择一个项目文件夹。")
+        }
+        try db.execute("INSERT OR IGNORE INTO projects(id,name,path) VALUES(?,?,?)",
+                       [identifier(), url.lastPathComponent, url.path])
+        return try db.first("SELECT id FROM projects WHERE path=?", [url.path]).string("id")
+    }
+
+    func importPlugin(_ folder: URL) throws {
+        let url = folder.standardizedFileURL.resolvingSymlinksInPath()
+        let (name, detail) = try catalog.pluginInfo(at: url)
+        try db.execute("""
+            INSERT INTO plugins(id,name,detail,path,enabled) VALUES(?,?,?,?,1)
+            ON CONFLICT(path) DO UPDATE SET enabled=1,name=excluded.name,detail=excluded.detail
+            """, [identifier(), name, detail, url.path])
+    }
+
+    func projectFolder(_ id: String) throws -> URL? {
+        if id.isEmpty { return nil }
+        let project = try db.first("SELECT path FROM projects WHERE id=?", [id])
+        let url = URL(fileURLWithPath: project.string("path"), isDirectory: true)
+        guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+            throw DeskError("项目目录不存在或无法访问：\(url.path)")
+        }
+        return url
+    }
+
+    func skills(project: String) throws -> [Skill] {
+        catalog.discover(project: try projectFolder(project), plugins: try db.rows("SELECT * FROM plugins ORDER BY rowid"))
+    }
+
+    func saveHarness(_ input: Record) throws {
+        let name = try input.required("name", "请填写 Harness 名称。")
+        let command = try input.required("executable", "请填写可执行命令。")
+        let adapter = input.string("adapter")
+        guard ["codex", "claude", "stdio"].contains(adapter) else { throw DeskError("未知的适配协议。") }
+        let id = input.string("id").isEmpty ? identifier() : input.string("id")
+        if let old = try db.rows("SELECT adapter FROM harnesses WHERE id=?", [id]).first,
+           old.string("adapter") != adapter { throw DeskError("已有 Harness 的协议不可更改，请新增配置。") }
+        let args = adapter == "stdio" ? (input["arguments"] as? [String] ?? []) : []
+        try db.execute("""
+            INSERT INTO harnesses VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+              name=excluded.name, executable=excluded.executable, model=excluded.model, arguments=excluded.arguments
+            """, [id, name, adapter, command, input.string("model"), try encoded(args)])
+    }
+
+    private func replay(threadId: String) throws -> String {
+        let history = try db.rows("""
+            SELECT role,body FROM messages WHERE threadId=? AND status='done' AND body!='' ORDER BY id DESC LIMIT 60
+            """, [threadId])
+        var remaining = 60_000
+        var messages: [Record] = []
+        for row in history {
+            let body = String(row.string("body").suffix(remaining))
+            messages.append(["role": row.string("role"), "content": body])
+            remaining -= body.count
+            if remaining <= 0 { break }
+        }
+        guard !messages.isEmpty else { return "" }
+        return "Recent conversation history (oldest first):\n\(try encoded(Array(messages.reversed())))\n\n"
+    }
+
+    @discardableResult
+    func send(_ input: Record, task: Record? = nil, nextAt: Double? = nil) throws -> String {
+        let text = try input.required("text", "消息不能为空。")
+        let fresh = input.string("threadId").isEmpty
+        let id = fresh ? identifier() : input.string("threadId")
+        guard turns[id] == nil else { throw DeskError("上一轮仍在运行。") }
+        let old: Record = fresh ? [:] : try db.first("SELECT * FROM threads WHERE id=?", [id])
+        let project = fresh ? input.string("projectId") : old.string("projectId")
+        let folder = try projectFolder(project) ?? root.appendingPathComponent("workspaces/\(id)", isDirectory: true)
+        if project.isEmpty { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let profile = try db.first("SELECT * FROM harnesses WHERE id=?", [input.string("harnessId")])
+        let permission = input.string("permission")
+        let requested = input["skills"] as? [String] ?? []
+        let available = requested.isEmpty ? [] : try skills(project: project)
+        let selected = try requested.map { key -> Skill in
+            guard let skill = available.first(where: { $0.url.path == key }) else {
+                throw DeskError("选中的 Skill 已移动或停用，请重新选择。")
+            }
+            return skill
+        }
+        let key = try encoded([profile.string("id"), profile.string("adapter"), profile.string("executable"),
+                               profile.string("model"), profile.string("arguments"), permission] + requested)
+        let session = old.string("sessionKey") == key ? old.string("sessionId") : ""
+        let plan = try LaunchPlan(profile: profile, permission: permission, session: session)
+        var prompt = !fresh && session.isEmpty ? try replay(threadId: id) : ""
+        for skill in selected { prompt += try skill.instructions() + "\n\n" }
+        prompt += prompt.isEmpty ? text : "Current user request:\n" + text
+        let now = timestamp()
+        let names = try encoded(selected.map(\.name))
+        let messageID: Int64 = try db.transaction {
+            if fresh {
+                let title = task?.string("name") ?? String(text.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(44))
+                try db.execute("INSERT INTO threads(id,projectId,title,harnessId,permission,updated) VALUES(?,?,?,?,?,?)",
+                               [id, nullable(project), title, profile.string("id"), permission, now])
+            } else {
+                try db.execute("UPDATE threads SET harnessId=?,permission=?,updated=?,sessionId='',sessionKey='' WHERE id=?",
+                               [profile.string("id"), permission, now, id])
+            }
+            for (role, body, status) in [("user", text, "done"), ("assistant", "", "running")] {
+                try db.execute("""
+                    INSERT INTO messages(threadId,role,body,status,harness,permission,skills,created) VALUES(?,?,?,?,?,?,?,?)
+                    """, [id, role, body, status, profile.string("name"), permission, names, now])
+            }
+            let message = try db.first("SELECT last_insert_rowid() AS id")["id"] as! Int64
+            if let task {
+                try db.execute("UPDATE tasks SET lastThreadId=?,lastError='' WHERE id=?", [id, task.string("id")])
+                if let nextAt { try db.execute("UPDATE tasks SET nextAt=? WHERE id=?", [nextAt, task.string("id")]) }
+            }
+            return message
+        }
+        let run = AgentRun(adapter: plan.adapter)
+        let turn = ActiveTurn(run: run, messageId: messageID, sessionKey: key)
+        turns[id] = turn
+        run.changed = { [weak self] in self?.queueProgress(id) }
+        run.finished = { [weak self] code in self?.finish(id, code: code) }
+        do { try run.start(plan, directory: folder, prompt: prompt) }
+        catch { finish(id, code: -1, launchError: error.localizedDescription) }
+        notify?("state", [:])
+        return id
+    }
+
+    private func queueProgress(_ id: String) {
+        guard let turn = turns[id], turn.update == nil else { return }
+        let work = DispatchWorkItem { [weak self, weak turn] in
+            guard let self, let turn else { return }
+            turn.update = nil
+            let output = turn.run.transcript
+            if timestamp() - turn.lastCheckpoint >= 1 {
+                do {
+                    try self.db.execute("UPDATE messages SET body=?,activity=? WHERE id=?",
+                                        [output.text, try encoded(output.activity), turn.messageId])
+                    turn.lastCheckpoint = timestamp()
+                } catch { self.notify?("notice", ["message": error.localizedDescription]) }
+            }
+            self.notify?("progress", ["threadId": id, "id": turn.messageId, "body": output.text, "activity": output.activity])
+        }
+        turn.update = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.075, execute: work)
+    }
+
+    private func finish(_ id: String, code: Int32, launchError: String = "") {
+        guard let turn = turns.removeValue(forKey: id) else { return }
+        turn.update?.cancel()
+        let run = turn.run
+        run.changed = nil
+        run.finished = nil
+        let out = run.transcript
+        var status = "done"
+        var message = launchError.isEmpty ? out.failure : launchError
+        if run.cancelled { status = "stopped"; message = "运行已停止。" }
+        else if code != 0 || !message.isEmpty || (out.text.isEmpty && out.activity.isEmpty) {
+            status = "failed"
+            if message.isEmpty {
+                message = [out.diagnostic, run.stderr].first(where: { !$0.isEmpty }) ??
+                    (code == 0 ? "Harness 未返回内容，请检查协议和模型配置。" : "Harness 退出，状态码 \(code)。")
+            }
+        }
+        do {
+            try db.transaction {
+                try db.execute("UPDATE messages SET body=?,activity=?,status=?,error=? WHERE id=?",
+                               [out.text, try encoded(out.activity), status, message, turn.messageId])
+                try db.execute("UPDATE threads SET updated=?,sessionId=?,sessionKey=? WHERE id=?",
+                               [timestamp(), status == "done" ? out.session : "", status == "done" ? turn.sessionKey : "", id])
+                try db.execute("UPDATE tasks SET lastError=? WHERE lastThreadId=?", [message, id])
+            }
+        } catch { notify?("notice", ["message": error.localizedDescription]) }
+        notify?("finished", ["threadId": id])
+    }
+
+    func stop(_ id: String) { turns[id]?.run.stop() }
+
+    func shutdown() {
+        for id in Array(turns.keys) {
+            turns[id]?.run.stop(immediately: true)
+            finish(id, code: -1)
+        }
+    }
+
+    func togglePlugin(_ id: String, enabled: Bool) throws {
+        try db.execute("UPDATE plugins SET enabled=? WHERE id=?", [enabled, id])
+    }
+}
