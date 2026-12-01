@@ -60,14 +60,18 @@ function renderNav() {
       ${open ? `<div class="subtree">${threads.map(threadRow).join("") || `<button class="tree-row" data-act="project-chat" data-id="${e(project.id)}">新建项目对话</button>`}</div>` : ""}`;
   }).join("");
   const scroll = $(".sidenav-scroll")?.scrollTop || 0;
-  $("#sidebar").innerHTML = `<div class="brand-row">${mark("small")}<span class="wordmark">Relay Desk</span>${iconBtn("collapse","fold","收起侧边栏","push")}</div>
+  const sidebar = $("#sidebar"), focus = sidebar.contains(document.activeElement) ? document.activeElement.dataset : null;
+  const html = `<div class="brand-row">${mark("small")}<span class="wordmark">Relay Desk</span>${iconBtn("collapse","fold","收起侧边栏","push")}</div>
     <button class="new-chat" data-act="new">${ico("new")}<span>新建对话</span><kbd>⌘ N</kbd></button>
     <nav class="nav">${navItem("search","search","搜索对话","⌘ K")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}</nav>
     <div class="sidenav-scroll"><div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
       <div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
     </div><div class="side-foot"><button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}Harness 设置${ico("chevron","trailing")}</button></div>`;
+  if (sidebar.lastHTML === html) return;
+  sidebar.lastHTML = html; sidebar.innerHTML = html;
   $(".sidenav-scroll").scrollTop = scroll;
+  if (focus?.act) [...sidebar.querySelectorAll("[data-act]")].find(b => b.dataset.act === focus.act && b.dataset.id === focus.id)?.focus({preventScroll:true});
 }
 function renderHeader() {
   const online = data.harnesses.filter(h => h.available).length;
@@ -95,14 +99,19 @@ function startDraft(project = "") {
   if (project) { closedProjects.delete(project); setPref("closedProjects", [...closedProjects]); }
   restoreDraft(); renderNav(); renderHeader(); renderChat(); $("#prompt").focus();
 }
-async function openThread(id) {
+async function openThread(id, submitted = false) {
   if (!id) return;
   saveDraft(); const rev = ++navVersion; closeModal(); hidePop();
   const record = await call("thread", {id});
   if (rev !== navVersion) return;
+  const same = page === "chat" && threadId === id && !!$("#messages");
   page = "chat"; threadId = id; thread = record; projectId = record.projectId || "";
   closedProjects.delete(projectId); setPref("closedProjects", [...closedProjects]);
-  restoreDraft(); renderNav(); renderHeader(); renderChat(); $("#prompt").focus();
+  restoreDraft(); renderNav(); renderHeader();
+  const incoming = submitted ? new Set(record.messages.slice(-2).map(m => m.id)) : new Set();
+  if (same) { renderMessages(false,null,incoming); updateComposer(); }
+  else renderChat(incoming);
+  $("#prompt").focus({preventScroll:true});
 }
 function changePage(target) {
   saveDraft(); navVersion++; closeModal(); hidePop();
@@ -113,16 +122,17 @@ function composer() {
     <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，或输入 / 选择 Skill…"></textarea>
     <div class="composer-bar" id="composer-bar"></div></div>`;
 }
-function renderChat() {
+function renderChat(incoming = new Set()) {
   if (!threadId) {
     $("#surface").innerHTML = `<div class="welcome-scroll"><section class="welcome">${mark("hero-mark")}
       <h1>开始一段新对话</h1><div class="context-line"><button class="context-btn" data-act="choose-project" title="选择工作目录">
         ${ico(projectId ? "folder" : "chat")}${e(projectName(projectId))}${ico("down")}</button><span>·</span><span>${projectId ? "在此项目目录中工作" : "使用单独的工作目录"}</span></div>
       ${composer()}<div class="quick-start">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
   } else {
-    $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><div class="compose-inner">
+    $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><button class="jump-latest secondary" data-act="latest" hidden>回到最新 ↓</button><div class="compose-inner">
       ${composer()}<div class="composer-hint">Enter 发送 · Shift + Enter 换行</div></div></div>`;
-    renderMessages(true);
+    $(".thread-scroll").addEventListener("scroll", updateJump, {passive:true});
+    renderMessages(true, null, incoming);
   }
   $("#prompt").value = drafts[draftKey()]?.text || "";
   adjustInput(); updateComposer();
@@ -140,19 +150,44 @@ function messageHTML(m) {
     ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
     ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
 }
-function renderMessages(forceScroll = false, only = null) {
+const seenMessages = new Set();
+function updateJump() {
+  const scroll = $(".thread-scroll"), button = $(".jump-latest");
+  if (scroll && button) button.hidden = atBottom(scroll);
+}
+function renderMessages(forceScroll = false, only = null, incoming = new Set()) {
   const list = $("#messages"), scroll = $(".thread-scroll");
   if (!list || !thread) return;
-  const follow = forceScroll || scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 64;
-  const expanded = new Set($$(".message details[open]").map(el => el.closest("[data-message]").dataset.message));
-  const existing = only && list.querySelector('[data-message="' + only.id + '"]');
-  if (existing) existing.outerHTML = messageHTML(only);
-  else list.innerHTML = thread.messages.map(messageHTML).join("");
-  for (const id of expanded) {
-    const details = list.querySelector('[data-message="' + id + '"] details');
-    if (details) details.open = true;
+  const follow = forceScroll || atBottom(scroll), top = scroll.getBoundingClientRect().top;
+  const anchor = !follow && [...list.children].find(el => el.getBoundingClientRect().bottom > top);
+  const before = anchor && anchor.getBoundingClientRect().top;
+  for (const m of only ? [only] : thread.messages) {
+    let article = list.querySelector('[data-message="' + m.id + '"]');
+    const fingerprint = JSON.stringify([m.body,m.status,m.error,m.activity]);
+    if (article?.lastContent === fingerprint) continue;
+    const template = document.createElement("template");
+    template.innerHTML = messageHTML(m);
+    const next = template.content.firstElementChild;
+    if (!article) {
+      article = next; list.append(article);
+      if (firstAppearance(seenMessages,threadId + "/" + m.id,incoming.has(m.id),matchMedia("(prefers-reduced-motion: reduce)").matches))
+        article.classList.add("message-enter");
+    } else {
+      for (const selector of ["details",".body",".status"]) {
+        const current = article.querySelector(selector), replacement = next.querySelector(selector);
+        if (current && replacement) {
+          if (current.innerHTML !== replacement.innerHTML) current.innerHTML = replacement.innerHTML;
+          current.className = replacement.className;
+        } else if (current) current.remove();
+        else if (replacement && selector === "details") article.querySelector(".body").before(replacement);
+        else if (replacement) article.append(replacement);
+      }
+    }
+    article.lastContent = fingerprint;
   }
   if (follow) scroll.scrollTop = scroll.scrollHeight;
+  else if (anchor) scroll.scrollTop += anchor.getBoundingClientRect().top - before;
+  updateJump();
 }
 function adjustInput() {
   const area = $("#prompt");
@@ -181,7 +216,7 @@ async function send() {
     if (revision === navVersion && page === "chat") {
       // Opening a thread normally saves the current draft. This one has just been submitted.
       input.value = ""; selectedSkills = [];
-      await openThread(id);
+      await openThread(id,true);
       if (threadId === id) $("#prompt")?.focus();
     }
     await refresh();
@@ -343,6 +378,7 @@ async function act(action, id, element) {
       const input = $("#prompt"); input.value = starters[Number(id)].prompt; input.focus();
       input.setSelectionRange(input.value.length,input.value.length); adjustInput(); updateComposer(); saveDraft(); break;
     }
+    case "latest": $(".thread-scroll").scrollTop = $(".thread-scroll").scrollHeight; updateJump(); break;
     case "send": await send(); break;
     case "stop": await call("stop", {id: threadId}); break;
     case "copy": {

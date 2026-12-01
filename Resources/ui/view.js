@@ -123,3 +123,12 @@ function menuIndex(current, length, key) {
   if (key === "End") return length - 1;
   return (current + (key === "ArrowUp" ? -1 : 1) + length) % length;
 }
+
+function atBottom(scroll) {
+  return scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop <= 4;
+}
+function firstAppearance(seen, key, incoming, reducedMotion) {
+  const first = !seen.has(key);
+  seen.add(key);
+  return first && incoming && !reducedMotion;
+}

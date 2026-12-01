@@ -34,3 +34,13 @@ test("浮层方向键循环、首末项及空列表", () => {
   assert.equal(page.menuIndex(1, 4, "Home"), 0);
   assert.equal(page.menuIndex(0, 0, "Home"), -1);
 });
+
+test("只有首次实时消息入场，历史、重复消息和减弱动态效果立即呈现", () => {
+  const seen = new Set();
+  assert.equal(page.firstAppearance(seen,"A/1",true,false),true);
+  assert.equal(page.firstAppearance(seen,"A/1",true,false),false);
+  assert.equal(page.firstAppearance(seen,"A/2",false,false),false);
+  assert.equal(page.firstAppearance(seen,"B/1",true,true),false);
+  assert.equal(page.atBottom({scrollHeight:801,clientHeight:500,scrollTop:298}),true);
+  assert.equal(page.atBottom({scrollHeight:801,clientHeight:500,scrollTop:235}),false);
+});
