@@ -8,12 +8,12 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Unit, integration and native window tests
         run: ./test.sh --desktop
       - name: Package the tested application
         run: ditto -c -k --keepParent "build/Relay Desk.app" build/Relay-Desk-macOS.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Relay-Desk-macOS
           path: build/Relay-Desk-macOS.zip
