@@ -110,7 +110,7 @@ async function submitForm(form) {
 }
 async function libraryAction(action, id) {
   switch (action) {
-    case "usage-detail": await showRun(Number(id)); break;
+    case "usage-detail": await showRun(id); break;
     case "usage-page": usageOffset = Math.max(0,usageOffset + Number(id)); await loadUsage(); break;
     case "usage-thread": {
       const message = $("#overlay [data-message-id]")?.dataset.messageId;

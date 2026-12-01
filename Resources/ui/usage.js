@@ -32,7 +32,7 @@ async function loadUsage() {
     if (key === "until") d.setDate(d.getDate()+1);
     params[key] = d.getTime()/1000;
   }
-  if (params.from && params.until && params.until <= params.from) {
+  if (Number.isFinite(params.from) && Number.isFinite(params.until) && params.until <= params.from) {
     $("#usage-results").textContent = "结束日期应等于或晚于起始日期。"; return;
   }
   const {summary:s,runs} = await call("usage",params);
@@ -57,7 +57,7 @@ document.addEventListener("change",event => {
 async function showRun(id) {
   const rev = ++detailRevision, nav = navVersion, r = await call("usage.run",{id});
   if (rev !== detailRevision || nav !== navVersion || page !== "usage") return;
-  const a = r.agentSnapshot ? JSON.parse(r.agentSnapshot) : {};
+  const snapshot = readRunSnapshot(r.agentSnapshot), a = snapshot || {};
   const detail = (label,val) => `<dt>${e(label)}</dt><dd>${e(val)}</dd>`;
   const items = [ ["执行者",r.agentName || "历史记录未提供"],["编程工具",r.harness],["模型",a.model || "CLI 默认或未知"],
     ["职责",a.remit || (a.builtin ? "无角色" : "未记录")],["工作边界",a.boundary || "—"],
@@ -68,6 +68,7 @@ async function showRun(id) {
   const cacheHint = ["claude","opencode"].includes(a.adapter) ? "输入数与缓存读写分开报告。" :
     ["codex","gemini","copilot"].includes(a.adapter) ? "输入数已包含已报告的缓存输入。" : "缓存口径由 CLI 决定。";
   modal(dialogHead("运行详情") + `<p>${e(r.title)} · ${e(r.projectName || "独立对话")}</p><dl class="run-details">${items.map(([k,v])=>detail(k,v)).join("")}</dl>
+    ${r.agentSnapshot && !snapshot ? '<p class="status">历史配置快照无法读取。</p>' : ""}
     <p class="form-help">${cacheHint} 费用采用 CLI 提供的美元金额。</p>${r.error ? `<p class="status error">${e(r.error)}</p>` : ""}
     <details class="estimate"><summary>按自定义单价估算费用</summary><p class="form-help">每百万 Token 的美元单价，缓存按普通输入计价。</p>
     <label>输入 <input type="number" min="0" step="any" id="input-rate"></label><label>输出 <input type="number" min="0" step="any" id="output-rate"></label>

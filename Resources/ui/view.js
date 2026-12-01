@@ -173,6 +173,14 @@ function inlineTrigger(text, caret) {
   return match ? {kind:match[1],query:match[2],start:caret-match[2].length-1} : null;
 }
 
+function readRunSnapshot(raw) {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch { return null; }
+}
+
 function costEstimate(run, adapter, inputRate, outputRate) {
   if (inputRate === "" || outputRate === "" || run.inputTokens == null || run.outputTokens == null) return null;
   const rates = [Number(inputRate),Number(outputRate)];

@@ -55,6 +55,14 @@ last.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
 if (!el("#popover").hidden || document.activeElement!==btn("choose-harness")) throw Error("取消选择器焦点");
 
 click("usage"); await wait(()=>el("#usage-results .run-row"),"运行记录");
+el('[data-act="usage-detail"][data-id="'+oldRun+'"]').click();
+await wait(()=>el(".run-details") && el("#overlay").innerText.includes("历史配置快照无法读取"),"快照损坏时历史用量仍可查看");
+if (!el("#overlay [data-act=usage-thread]")) throw Error("旧运行缺少对应消息入口");
+click("usage-thread");
+const neighbor = (BigInt(oldRun)-1n).toString();
+await wait(()=>el('[data-message="'+oldRun+'"] .body')?.textContent === "第二条历史消息","大行号用量定位到消息");
+if (el('[data-message="'+neighbor+'"] .body')?.textContent !== "第一条历史消息") throw Error("相邻消息行号不可混淆");
+click("usage"); await wait(()=>el("#usage-results .run-row"),"返回用量筛选");
 const changeDate = (name,val) => { const input=el('#usage-filters [name="'+name+'"]'); input.value=val; input.dispatchEvent(new Event("change",{bubbles:true})); };
 changeDate("from","2199-01-01");
 await wait(()=>el("#usage-results .empty-panel"),"没有匹配用量");

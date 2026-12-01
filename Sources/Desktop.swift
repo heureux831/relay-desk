@@ -53,7 +53,7 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
     }
 
     func event(_ kind: String, _ payload: Record = [:]) {
-        web.callAsyncJavaScript("window.relayEvent?.(kind, payload)", arguments: ["kind": kind, "payload": payload],
+        web.callAsyncJavaScript("window.relayEvent?.(kind, payload)", arguments: ["kind": kind, "payload": kind == "progress" ? webRowID(payload,key:"id") : payload],
                                 in: nil, in: .page, completionHandler: nil)
     }
 

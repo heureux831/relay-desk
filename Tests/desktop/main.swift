@@ -85,9 +85,15 @@ func runSmoke() async throws {
     try "#!/bin/sh\ncat >/dev/null\necho STOP_TEST_STARTED\nexec /bin/sleep 30\n".write(to:slow,atomically:true,encoding:.utf8)
     try files.setAttributes([.posixPermissions:0o700],ofItemAtPath:slow.path)
     try desk.saveHarness(["id":"slow","name":"停止测试","adapter":"stdio","executable":slow.path])
+    let oldThread = try desk.db.first("SELECT id FROM threads ORDER BY rowid LIMIT 1").string("id")
+    let oldRun: Int64 = 9_007_199_254_740_993
+    for (id,body,config) in [(oldRun-1,"第一条历史消息","{}"),(oldRun,"第二条历史消息","{")] {
+        try desk.db.execute("INSERT INTO messages(id,threadId,role,body,status,harness,permission,skills,created,agentSnapshot) VALUES(?,?,'assistant',?,'done','历史工具','read','[]',0,?)",[id,oldThread,body,config])
+        try desk.db.execute("INSERT INTO runs(messageId,started) VALUES(?,0)",[id])
+    }
     let review = try String(contentsOf:project.appendingPathComponent("Tests/desktop/review.js"),encoding:.utf8)
     desktop.window.setContentSize(NSSize(width:745,height:530))
-    let audited = try await desktop.web.callAsyncJavaScript(review,arguments:[:],in:nil,contentWorld:.page)
+    let audited = try await desktop.web.callAsyncJavaScript(review,arguments:["oldRun":String(oldRun)],in:nil,contentWorld:.page)
     print(audited as? String ?? "PASS")
     guard openedURL?.absoluteString == "https://example.invalid/relay-audit",
           pasteboard.string(forType:.string)?.contains("测试链接") == true else { throw DeskError("复制或链接未到达原生桥") }

@@ -50,6 +50,20 @@ do {
     let desk = try Workspace(root:root,resources:resources,home:root)
     let rows = try desk.usage([:])["runs"] as! [Record]
     try verify(rows.count == 3 && (try desk.runDetail(["id":runID])["inputTokens"] as? Int64) == 18,"重启幂等")
+    try desk.db.transaction {
+        for _ in 0..<52 {
+            try desk.db.execute("INSERT INTO messages(threadId,role,body,status,harness,permission,skills,created) VALUES(?,'assistant','历史回复','done','Echo','own','[]',2000)",[tid])
+            try desk.db.execute("INSERT INTO runs(messageId,started) VALUES(last_insert_rowid(),2000)")
+        }
+    }
+    func page(_ offset: Int, _ end: Int = 2001) throws -> [Int64] {
+        let batch = try desk.usage(["threadId":tid,"from":2000,"until":end,"offset":offset])
+        return (batch["runs"] as! [Record]).map { $0["messageId"] as! Int64 }
+    }
+    let first = try page(-1), second = try page(50), ids = first + second
+    try verify(first.count == 50 && second.count == 2 && Set(ids).count == 52 && ids == ids.sorted(by:>),"相同时间戳跨两页稳定，无重复或遗漏")
+    try verify(try page(52).isEmpty && page(0,2000).isEmpty,"空页与起止时间重合的半开区间")
+
 }
 print("PASS  unit · 终态和逐步 CLI 用量、缺失字段、重复事件、费用单位")
 print("PASS  integration · 单次运行计量、五维筛选、重试、钻取、重启")

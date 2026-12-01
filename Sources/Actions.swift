@@ -1,14 +1,30 @@
 import Foundation
 
+// WKWebView represents JSON numbers as doubles. Preserve existing numeric IDs when they are exact.
+func webRowID(_ row: Record, key: String) -> Record {
+    let safe: Int64 = 9_007_199_254_740_991
+    guard let id = row[key] as? Int64, id < -safe || id > safe else { return row }
+    var result = row
+    result[key] = String(id)
+    return result
+}
+
+private func webRowIDs(_ reply: Record, list: String, key: String) -> Record {
+    guard let rows = reply[list] as? [Record] else { return reply }
+    var result = reply
+    result[list] = rows.map { webRowID($0,key:key) }
+    return result
+}
+
 extension Workspace {
     func perform(_ action: String, input: Record) throws -> Any {
         switch action {
         case "state": return try state()
         case "project.primary": try changeProjectFolder(input,makePrimary:true)
         case "project.detach": try changeProjectFolder(input,makePrimary:false)
-        case "thread": return try thread(input.string("id"))
-        case "usage": return try usage(input)
-        case "usage.run": return try runDetail(input)
+        case "thread": return try webRowIDs(thread(input.string("id")),list:"messages",key:"id")
+        case "usage": return try webRowIDs(usage(input),list:"runs",key:"messageId")
+        case "usage.run": return try webRowID(runDetail(input),key:"messageId")
         case "memory.list": return try memories()
         case "memory.preview": return try previewMemories(input)
         case "memory.save": return try saveMemory(input)

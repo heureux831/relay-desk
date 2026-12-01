@@ -93,3 +93,8 @@ test("侧栏按项目分组，独立对话与同项目的最近消息顺序保�
   assert.deepEqual(Array.from(groups.get("one"),r => r.id),["a","d"]);
   assert.equal(groups.get("two")[0].id,"c");
 });
+
+test("历史配置快照解析单独失败，合法快照继续提供模型和工具", () => {
+  for (const raw of [null,"","{","null","[]","true"]) assert.equal(page.readRunSnapshot(raw),null);
+  assert.equal(page.readRunSnapshot('{"model":"test","tools":[]}').model,"test");
+});

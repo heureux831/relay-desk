@@ -4,6 +4,10 @@ func check(_ value: @autoclosure () throws -> Bool, _ label: String) throws {
     if try !value() { throw DeskError("工作区边界测试失败 · \(label)") }
 }
 
+let safe: Int64 = 9_007_199_254_740_991
+try check(webRowID(["id":safe],key:"id")["id"] as? Int64 == safe &&
+          webRowID(["id":safe + 1],key:"id").string("id") == String(safe + 1) &&
+          webRowID(["id":Int64.min],key:"id").string("id") == String(Int64.min),"可精确传入窗口的行号边界")
 let files = FileManager.default
 let root = files.temporaryDirectory.appendingPathComponent("relay-context-" + identifier())
 defer { try? files.removeItem(at:root) }

@@ -36,7 +36,7 @@ extension Workspace {
         return ["summary":summary,"runs":rows]
     }
     func runDetail(_ input: Record) throws -> Record {
-        guard let id = input["id"] as? NSNumber else { throw DeskError("请选择一次运行。") }
+        guard let id = Int64(input.string("id")) ?? (input["id"] as? Int64) else { throw DeskError("请选择一次运行。") }
         return try db.first("SELECT " + runFields + ",m.agentSnapshot,m.error " + runJoin + " WHERE r.messageId=?",[id])
     }
 }
