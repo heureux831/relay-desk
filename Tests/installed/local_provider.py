@@ -40,7 +40,8 @@ class Provider(BaseHTTPRequestHandler):
         results = [b for message in messages if isinstance(message.get("content"), list)
                    for b in message["content"] if b.get("type") == "tool_result"]
         folder = self.server.test_project
-        if "Read" not in tools or tools.intersection({"Write","Edit","Bash","Glob","Grep"}):
+        if tools != {"Read"}:
+            print("Native tool list for Read-only role:", sorted(tools), flush=True)
             return "Unexpected native tool list " + str(sorted(tools))
         reads = [r for r in results if r.get("tool_use_id") == "toolu_test_read"]
         writes = [r for r in results if r.get("tool_use_id") == "toolu_test_write"]

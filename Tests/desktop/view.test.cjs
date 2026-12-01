@@ -60,3 +60,9 @@ test("估算使用用户单价，区分缓存口径、真实零和缺字段", ()
   assert.equal(page.costEstimate({...r,cacheRead:null},"claude",1,0),null);
   assert.equal(page.costEstimate(r,"codex",0,0),0);
 });
+
+test("接收者停用、命令缺失和已就绪分别指向正确入口", () => {
+  assert.equal(page.recipientIssue({enabled:false},{available:true}).action,"agents");
+  assert.equal(page.recipientIssue({enabled:true},{available:false,executable:"missing"}).action,"settings");
+  assert.equal(page.recipientIssue({enabled:true},{available:true}),null);
+});

@@ -15,7 +15,11 @@ func runSmoke() async throws {
     defer { desk.shutdown() }
     let folder = base.appendingPathComponent("测试项目", isDirectory: true)
     try files.createDirectory(at: folder, withIntermediateDirectories: true)
-    let desktop = DeskWindow(desk: desk, resources: resources, websiteData: .nonPersistent())
+    let pasteboard = NSPasteboard.withUniqueName()
+    defer { pasteboard.releaseGlobally() }
+    var openedURL: URL?
+    let desktop = DeskWindow(desk: desk, resources: resources, websiteData: .nonPersistent(),pasteboard:pasteboard,
+                             openExternal:{ openedURL = $0; return true })
     desktop.window.orderBack(nil)
     let deadline = Date().addingTimeInterval(15)
     while Date() < deadline {
@@ -61,6 +65,29 @@ func runSmoke() async throws {
     let script = try String(contentsOf: project.appendingPathComponent("Tests/desktop/flow.js"), encoding: .utf8)
     let result = try await desktop.web.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
     print(result as? String ?? "PASS")
+    let slow = base.appendingPathComponent("slow-cli")
+    try "#!/bin/sh\ncat >/dev/null\necho STOP_TEST_STARTED\nexec /bin/sleep 30\n".write(to:slow,atomically:true,encoding:.utf8)
+    try files.setAttributes([.posixPermissions:0o700],ofItemAtPath:slow.path)
+    try desk.saveHarness(["id":"slow","name":"停止测试","adapter":"stdio","executable":slow.path])
+    let review = try String(contentsOf:project.appendingPathComponent("Tests/desktop/review.js"),encoding:.utf8)
+    desktop.window.setContentSize(NSSize(width:745,height:530))
+    let audited = try await desktop.web.callAsyncJavaScript(review,arguments:[:],in:nil,contentWorld:.page)
+    print(audited as? String ?? "PASS")
+    guard openedURL?.absoluteString == "https://example.invalid/relay-audit",
+          pasteboard.string(forType:.string)?.contains("测试链接") == true else { throw DeskError("复制或链接未到达原生桥") }
+    for (page, action) in [("new","project-add"),("plugins","plugin-import")] {
+        _ = try await desktop.web.callAsyncJavaScript("""
+            await window.relayEvent("command",{name:page});
+            document.querySelector('[data-act="'+action+'"]').click(); return true
+            """,arguments:["page":page,"action":action],in:nil,contentWorld:.page)
+        let deadline = Date().addingTimeInterval(8)
+        while desktop.window.attachedSheet == nil && Date() < deadline { try await Task.sleep(nanoseconds:30_000_000) }
+        guard let sheet = desktop.window.attachedSheet else { throw DeskError("文件夹选择器未出现 \(action)") }
+        desktop.window.endSheet(sheet,returnCode:.cancel)
+        while desktop.window.attachedSheet != nil && Date() < deadline { try await Task.sleep(nanoseconds:30_000_000) }
+        guard desktop.window.attachedSheet == nil else { throw DeskError("无法取消目录选择") }
+    }
+    print("PASS  真实目录选择器取消、隔离剪贴板和外链分发")
     desktop.window.orderOut(nil)
 }
 

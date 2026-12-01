@@ -45,8 +45,9 @@ enum Adapter: String, CaseIterable {
         try LaunchPlan.validate(adapter: rawValue, permission: mode)
         guard let requested else { return toolNames(mode) }
         guard let supported = toolNames(mode) else { throw DeskError("此 Harness 仅支持原生权限方案，无法指定工具白名单。") }
-        guard Set(requested).isSubset(of: Set(supported)), self != .copilot || !requested.isEmpty else {
-            throw DeskError("工具不在当前模式的可用范围内。Copilot 至少需要选择一个工具。")
+        guard Set(requested).isSubset(of: Set(supported)) else { throw DeskError("工具不在当前模式的可用范围内。") }
+        if self == .copilot && requested.isEmpty {
+            throw DeskError("Copilot 至少需要选择一个工具。")
         }
         return supported.filter { requested.contains($0) }
     }
@@ -318,6 +319,8 @@ final class AgentRun {
         process.arguments = plan.arguments
         process.currentDirectoryURL = directory
         var env = LaunchPlan.environment
+        // The selected Claude tools are known up front. Do not advertise deferred tools.
+        if plan.adapter == "claude" { env["ENABLE_TOOL_SEARCH"] = "false" }
         env["PATH", default: ""] += ":" + plan.executable.deletingLastPathComponent().path
         process.environment = env
         process.standardInput = input

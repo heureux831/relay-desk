@@ -6,8 +6,13 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
     let web: WKWebView
     let desk: Workspace
     let entry: URL
+    private let pasteboard: NSPasteboard
+    private let openExternal: (URL) -> Bool
 
-    init(desk: Workspace, resources: URL, websiteData: WKWebsiteDataStore = .default()) {
+    init(desk: Workspace, resources: URL, websiteData: WKWebsiteDataStore = .default(),
+         pasteboard: NSPasteboard = .general, openExternal: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.pasteboard = pasteboard
+        self.openExternal = openExternal
         self.desk = desk
         entry = resources.appendingPathComponent("ui/index.html")
         let config = WKWebViewConfiguration()
@@ -76,12 +81,12 @@ final class DeskWindow: NSObject, WKScriptMessageHandlerWithReply, WKNavigationD
         }
         do {
             if action == "copy" {
-                NSPasteboard.general.clearContents()
-                reply(NSPasteboard.general.setString(input.string("text"), forType: .string), nil)
+                pasteboard.clearContents()
+                reply(pasteboard.setString(input.string("text"), forType: .string), nil)
             } else if action == "link.open" {
                 guard let url = URL(string: input.string("url")), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
                       url.host != nil else { throw DeskError("链接地址无效。") }
-                reply(NSWorkspace.shared.open(url), nil)
+                reply(openExternal(url), nil)
             } else { reply(try desk.perform(action, input: input), nil) }
         } catch { reply(nil, error.localizedDescription) }
     }

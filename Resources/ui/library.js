@@ -103,7 +103,8 @@ async function submitForm(form) {
   save.disabled = true;
   try {
     await call(form.dataset.kind + ".save", value);
-    closeModal(); await refresh(); toast("已保存");
+    if (form.isConnected) closeModal();
+    await refresh(); toast("已保存");
   } finally { save.disabled = false; }
 }
 async function libraryAction(action, id) {

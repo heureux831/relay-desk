@@ -257,3 +257,8 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .run-details dt { color:var(--muted) } .run-details dd { margin:0; overflow-wrap:anywhere }
 .estimate { padding:8px 0 } .estimate label { display:inline-grid; width:35%; margin-right:8px }
 .estimate output { display:block; margin-top:6px }
+
+#delivery-issue:not(:empty),.form-error { margin:7px 0 0; padding:7px 9px; border-radius:6px; background:#f6eddb; color:#62491e; font-size:12px; overflow-wrap:anywhere }
+#delivery-issue .text-btn { text-decoration:underline }
+
+#popover[data-positioned="false"] { opacity:0; animation:none }

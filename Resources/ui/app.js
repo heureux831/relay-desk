@@ -15,6 +15,8 @@ const profile = id => data.harnesses.find(h => h.id === id);
 const projectName = id => data.projects.find(p => p.id === id)?.name || "独立对话";
 const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""));
 const draftKey = () => threadId || "draft:" + projectId;
+const stoppingThreads = new Set();
+const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId));
 const busy = () => Boolean(threadId && data.running.includes(threadId));
 const titles = {usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};
 const starters = [
@@ -94,6 +96,7 @@ async function refresh() {
   const snapshot = await call("state");
   if (revision !== refreshVersion) return;
   data = snapshot;
+  for (const id of stoppingThreads) if (!data.running.includes(id)) stoppingThreads.delete(id);
   renderNav(); renderHeader();
   if (page !== "chat") {
     const scroll = $(".page-scroll")?.scrollTop || 0;
@@ -127,7 +130,7 @@ function changePage(target) {
 function composer() {
   return `<div class="composer"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div>
     <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，@ 分配给 Agent，/ 选择 Skill…"></textarea>
-    <div class="composer-bar" id="composer-bar"></div></div>`;
+    <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div></div>`;
 }
 function renderChat(incoming = new Set()) {
   if (!threadId) {
@@ -205,16 +208,22 @@ function updateComposer() {
   const home = agentById(defaultAgentId), receiver = actualAgent(), h = profile(harnessId);
   $("#recipient").innerHTML = recipientId ? `<button class="skill-tag recipient-tag" data-act="clear-recipient" title="移除本轮派单">本轮接收者 · ${e(receiver?.name || "已停用 Agent")} · ${e(profile(receiver?.harnessId)?.name || "")} ${ico("close")}</button>` : "";
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
-  $("#composer-bar").innerHTML = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
+  const issue = deliveryIssue();
+  $("#delivery-issue").innerHTML = issue ? `<span>${e(issue.message)}</span> <button class="text-btn" data-act="${issue.action}">${issue.label}</button>` : "";
+  const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
     <button class="chip-btn" data-act="choose-perm" ${recipientId || (home && !home.builtin) ? 'disabled title="本轮使用接收者的已配置权限"' : 'title="切换权限方案"'}>${ico("shield")}${e(modeName(receiver && !receiver.builtin ? receiver.permission : recipientId ? protocol(profile(receiver?.harnessId)?.adapter)?.modes[0]?.id : permission))}${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-skill" title="选择 Skill">${ico("skill")}Skill</button>
-    ${busy() ? `<button class="send-btn stop" data-act="stop" aria-label="停止运行" title="停止运行">${ico("stop")}</button>` :
-      `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
+    ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
+      `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
+  const bar = $("#composer-bar");
+  if (bar.lastHTML !== html) { bar.innerHTML = html; bar.lastHTML = html; }
+  const sendButton = bar.querySelector('[data-act="send"]');
+  if (sendButton) sendButton.disabled = sending || !!issue || !$("#prompt").value.trim();
 }
 async function send() {
   const input = $("#prompt"), text = input?.value.trim();
-  if (!text || sending || busy()) return;
+  if (!text || sending || busy() || deliveryIssue()) return;
   const revision = navVersion, key = draftKey();
   const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, skills: selectedSkills.map(s => s.id)};
   sending = true; hidePop(); updateComposer();
@@ -268,7 +277,7 @@ function hidePop(restore = false) {
 function pop(type, anchor, html) {
   popType = type; popAnchor = anchor;
   const box = $("#popover"), version = popVersion;
-  box.innerHTML = html; box.hidden = false;
+  box.innerHTML = html; box.hidden = false; box.dataset.positioned = "false"; box.style.maxHeight = "";
   const reposition = async () => {
     if (!anchor.isConnected) { if (version === popVersion) hidePop(); return; }
     const pos = await PickerUI.computePosition(anchor,box,{
@@ -278,7 +287,7 @@ function pop(type, anchor, html) {
           if (version === popVersion) box.style.maxHeight = Math.min(365,Math.max(45,availableHeight)) + "px";
         }})]
     });
-    if (version === popVersion) { box.style.left = pos.x + "px"; box.style.top = pos.y + "px"; }
+    if (version === popVersion) { box.style.left = pos.x + "px"; box.style.top = pos.y + "px"; box.dataset.positioned = "true"; }
   };
   stopPosition = PickerUI.autoUpdate(anchor,box,reposition);
   if (!box.querySelector("input") && !["choose-agent-mention","choose-skill"].includes(type))
@@ -322,6 +331,7 @@ function drawSkills(query) {
   resetOptions($("#skill-options"));
 }
 function modal(html, wide = false) {
+  if (consentAnswer) closeModal();
   hidePop();
   const dialog = $("#overlay");
   if (!dialog.open) modalReturn = document.activeElement;
@@ -353,8 +363,11 @@ function searchDialog() {
 }
 async function searchFor(query) {
   const revision = ++searchVersion;
+  $("#results").replaceChildren(); combo?.resetSelection();
+  $("#results").setAttribute("aria-busy","true");
   const rows = await call("search", {query});
   if (revision !== searchVersion || !$("#results")) return;
+  $("#results").removeAttribute("aria-busy");
   $("#dialog-title").textContent = query ? "匹配的对话" : "最近对话";
   $("#results").innerHTML = rows.map((row,i) => `<button class="result" data-act="thread" data-id="${e(row.id)}">${ico("chat")}
     <span class="result-main"><strong>${highlight(row.title,query)}</strong><small>${highlight(row.snippet,query)}</small></span><span class="source">${e(row.projectName || "独立对话")}</span></button>`).join("") ||
@@ -415,7 +428,11 @@ async function act(action, id, element) {
     }
     case "latest": $(".thread-scroll").scrollTop = $(".thread-scroll").scrollHeight; updateJump(); break;
     case "send": await send(); break;
-    case "stop": await call("stop", {id: threadId}); break;
+    case "stop": {
+      const id = threadId; stoppingThreads.add(id); updateComposer();
+      try { await call("stop",{id}); } catch (error) { stoppingThreads.delete(id); updateComposer(); throw error; }
+      break;
+    }
     case "copy": {
       const message = thread?.messages.find(m => String(m.id) === id);
       if (message && await call("copy", {text: message.body})) toast("已复制");
@@ -440,7 +457,7 @@ document.addEventListener("input", event => {
   if (input.id !== "prompt") return;
   adjustInput(); saveDraft();
   const sendButton = $('.send-btn[data-act="send"]');
-  if (sendButton) sendButton.disabled = sending || !input.value.trim();
+  if (sendButton) sendButton.disabled = sending || !!deliveryIssue() || !input.value.trim();
   if (event.isComposing || composing) return;
   const token = inlineTrigger(input.value,input.selectionStart);
   if (token?.kind === "@") {
@@ -476,11 +493,12 @@ document.addEventListener("keydown", event => {
   if (popType && !combo && ["ArrowUp","ArrowDown","Home","End"].includes(event.key)) {
     const items = $$("#popover button:not(:disabled)");
     const next = menuIndex(items.indexOf(document.activeElement),items.length,event.key);
-    items[next]?.focus(); event.preventDefault(); return;
+    items[next]?.focus({preventScroll:true}); items[next]?.scrollIntoView({block:"nearest"}); event.preventDefault(); return;
   }
   if (combo && event.key === "Enter" && !event.shiftKey) { event.preventDefault(); return; }
   if (event.target.id === "prompt" && event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault(); void send().catch(report);
+    event.preventDefault();
+    if (!inlineTrigger(event.target.value,event.target.selectionStart)) void send().catch(report);
   }
 });
 let composing = false;
@@ -503,7 +521,7 @@ window.relayEvent = async (kind, payload) => {
       if (page === "chat" && threadId === payload.threadId) {
         const revision = navVersion;
         const record = await call("thread", {id: threadId});
-        if (revision === navVersion) { thread = record; renderMessages(); updateComposer(); }
+        if (revision === navVersion && page === "chat" && threadId === record.id) { thread = record; renderMessages(); updateComposer(); }
       }
     }
   } catch (err) { report(err); }

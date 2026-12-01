@@ -73,7 +73,17 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $("#toast").hidden = true; }, 4600);
 }
-function report(error) { toast(error?.message || error); }
+function report(error) {
+  const message = String(error?.message || error);
+  const dialog = $("#overlay[open] .dialog");
+  if (!dialog) { toast(message); return; }
+  let issue = dialog.querySelector(".form-error");
+  if (!issue) {
+    issue = document.createElement("p"); issue.className = "form-error"; issue.setAttribute("role","alert");
+    (dialog.querySelector(".form-actions") || dialog.lastElementChild).before(issue);
+  }
+  issue.textContent = message; issue.scrollIntoView({block:"nearest"});
+}
 
 function inlineMarkdown(text) {
   // Escape every text fragment before inserting the few inline tags the viewer supports.
@@ -149,4 +159,10 @@ function costEstimate(run, adapter, inputRate, outputRate) {
     inputs += run.cacheRead + run.cacheWrite;
   } else if (!["codex","gemini","copilot"].includes(adapter)) return null;
   return (inputs*rates[0] + run.outputTokens*rates[1])/1e6;
+}
+
+function recipientIssue(agent, harness) {
+  if (!agent?.enabled) return {message:"接收者已停用。请选择其他 Agent，或重新启用。",action:"agents",label:"管理 Agent"};
+  if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"settings",label:"配置 Harness"};
+  return null;
 }

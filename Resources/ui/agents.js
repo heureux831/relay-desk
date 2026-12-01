@@ -37,8 +37,10 @@ function updateAgentFields(changeHarness, initialMode, initialTools) {
   const form = $('form[data-kind="agent"]'), adapter = protocol(profile(form.elements.harnessId.value).adapter);
   const mode = form.elements.permission;
   if (changeHarness) mode.innerHTML = adapter.modes.map(m => option(m.id,m.name,initialMode || adapter.modes[0].id)).join("");
+  const previousTools = !changeHarness && $("#agent-tools .tool-choices") ?
+    [...form.querySelectorAll("[name=tool]:checked")].map(input => input.value) : null;
   const choices = adapter.toolOptions[mode.value];
   $("#agent-tools").innerHTML = choices ? `<span>允许的工具</span><div class="tool-choices">${choices.map(t =>
-    `<label><input name="tool" type="checkbox" value="${e(t)}" ${(initialTools || choices).includes(t) ? "checked" : ""}> ${e(t)}</label>`).join("")}</div>` :
+    `<label><input name="tool" type="checkbox" value="${e(t)}" ${(initialTools || previousTools || choices).includes(t) ? "checked" : ""}> ${e(t)}</label>`).join("")}</div>` :
     `<span>工具范围</span><p class="form-help">${e(adapter.modes.find(m => m.id === mode.value).detail)}。此协议仅支持所选模式。</p>`;
 }

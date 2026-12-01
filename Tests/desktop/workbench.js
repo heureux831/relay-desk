@@ -11,7 +11,13 @@ const wait = async (check, label) => {
 };
 const fill = (field, value) => { field.value = value; field.dispatchEvent(new Event("input",{bubbles:true})); };
 const send = text => { fill(el("#prompt"),text); action("send").click(); };
-const done = (index, marker) => wait(() => cards()[index]?.innerText.includes(marker) && !cards()[index].querySelector(".status"),marker);
+const done = (index, marker) => wait(() => {
+  const card=cards()[index];
+  if (!card || card.querySelector(".status:not(.error)")) return false;
+  if (card.querySelector(".status.error") || /Unexpected native tool|Tool gate failed|Native Read failed/.test(card.textContent))
+    throw Error(card.textContent);
+  return card.innerText.includes(marker);
+},marker);
 async function verifyUsage() {
   action("usage").click();
   await wait(() => document.querySelectorAll(".run-row").length === 3,"恰好三次启动");
@@ -63,6 +69,11 @@ await wait(() => action("approve-once"),"审批入口");
 action("close",el("#overlay")).click();
 await wait(() => !action("send").disabled,"拒绝后可重新发送");
 if (cards().length !== 1 || !el("#prompt").value.includes("RELAY_TOOL_CHECK")) throw Error("拒绝应保留草稿");
+action("send").click(); await wait(() => action("approve-once"),"切换审批视图");
+action("approve-once").dispatchEvent(new KeyboardEvent("keydown",{key:"k",metaKey:true,bubbles:true}));
+await wait(() => el("#find"),"从审批打开搜索");
+el("#find").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+await wait(() => !action("send").disabled,"切换视图后撤销待审批任务");
 action("send").click(); await wait(() => action("approve-once"),"重新确认");
 action("approve-once").click();
 await done(1,"RELAY_TOOLS_VERIFIED");
