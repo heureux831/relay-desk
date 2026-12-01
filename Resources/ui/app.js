@@ -10,7 +10,7 @@ const closedProjects = new Set(readPref("closedProjects", []));
 const drafts = readPref("drafts", {});
 const profile = id => data.harnesses.find(h => h.id === id);
 const projectName = id => data.projects.find(p => p.id === id)?.name || "独立对话";
-const preferredHarness = () => profile(readPref("harness", "codex"))?.id || data.harnesses[0]?.id || "codex";
+const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""));
 const draftKey = () => threadId || "draft:" + projectId;
 const busy = () => Boolean(threadId && data.running.includes(threadId));
 const titles = {tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};

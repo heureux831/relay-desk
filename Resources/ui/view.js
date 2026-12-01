@@ -51,6 +51,9 @@ function option(value, label, selected) {
 const protocol = id => data.adapters.find(adapter => adapter.id === id);
 const modeName = id => data.adapters.flatMap(adapter => adapter.modes).find(mode => mode.id === id)?.name || id;
 const harnessIcon = adapter => adapter === "claude" ? "claude" : "terminal";
+function defaultHarness(profiles, remembered) {
+  return profiles.find(h => h.id === remembered)?.id || profiles.find(h => h.available)?.id || profiles[0]?.id || "codex";
+}
 const shortTime = seconds => new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
 const dateTime = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
 function readPref(key, fallback) {

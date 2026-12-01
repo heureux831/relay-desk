@@ -61,6 +61,7 @@ let cli = root.appendingPathComponent("test-cli")
 try """
 #!/bin/sh
 printf '%s\\n' "$@" > arguments
+printf '%s' "$PATH" > child-path
 cat > input
 cat events
 """.write(to: cli, atomically: true, encoding: .utf8)
@@ -102,6 +103,8 @@ for example in samples {
     while status == nil && Date() < deadline { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) }
     let received = try String(contentsOf: root.appendingPathComponent("input"), encoding: .utf8)
     let args = try String(contentsOf: root.appendingPathComponent("arguments"), encoding: .utf8)
+    let childPath = try String(contentsOf: root.appendingPathComponent("child-path"), encoding: .utf8)
+    precondition(childPath.components(separatedBy: ":").contains(cli.deletingLastPathComponent().path))
     precondition(status == 0 && run.transcript.text == "Hello 你好")
     precondition(received == prompt && args.components(separatedBy: .newlines).contains(example.readOption))
     print("PASS  integration · \(example.adapter) 真实子进程与 JSONL 测试替身")

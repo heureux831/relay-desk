@@ -45,7 +45,7 @@ struct LaunchPlan {
     static var environment: [String: String] {
         var env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let extra = ["\(home)/.local/bin", "\(home)/.volta/bin", "\(home)/.npm-global/bin",
+        let extra = ["\(home)/.local/bin", "\(home)/.volta/bin", "\(home)/.npm-global/bin", "\(home)/.opencode/bin", "\(home)/.bun/bin",
                      "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
         env["PATH"] = ((env["PATH"] ?? "").components(separatedBy: ":") + extra)
             .filter { $0.hasPrefix("/") }.joined(separator: ":")
@@ -292,7 +292,9 @@ final class AgentRun {
         process.executableURL = plan.executable
         process.arguments = plan.arguments
         process.currentDirectoryURL = directory
-        process.environment = LaunchPlan.environment
+        var env = LaunchPlan.environment
+        env["PATH", default: ""] += ":" + plan.executable.deletingLastPathComponent().path
+        process.environment = env
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors

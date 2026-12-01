@@ -6,6 +6,12 @@ const vm = require("node:vm");
 const page = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, "../../Resources/ui/view.js"), "utf8"), page);
 
+test("首次启动选择已安装的 Harness，后续沿用用户选择", () => {
+  const profiles = [{id:"codex", available:false}, {id:"gemini", available:true}];
+  assert.equal(page.defaultHarness(profiles, ""), "gemini");
+  assert.equal(page.defaultHarness(profiles, "codex"), "codex");
+});
+
 test("文本、代码和链接标签都经过转义", () => {
   const html = page.markdown('# 标题\n- **事项**\n\n\x60\x60\x60js\n<img src=x>\n\x60\x60\x60\n[网页](https://example.com/?a=1&b=2)');
   assert.match(html, /<h2>标题<\/h2>/);
