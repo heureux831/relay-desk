@@ -4,12 +4,15 @@
 
 | 产品 | 观察到的交互 | Relay Desk 的取舍 |
 | --- | --- | --- |
-| T3 Code | 侧栏组织会话；独立对话有自己的工作目录。输入框用斜杠调用技能，项目设置可以挂载外部仓库。[会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md) · [输入框](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md) · [多仓库项目](https://github.com/pingdotgg/t3code/blob/main/docs/user/multi-repo-projects.md) | 侧栏将常用命令、项目和独立对话分组。项目行的加号新建对话，文件夹按钮打开项目设置。在输入框保留当前编程工具、权限和技能。[T3 Code 权限菜单](https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md) |
+| T3 Code | 侧栏组织会话，独立对话有自己的工作目录。输入框用斜杠调用技能，项目设置可以挂载外部仓库。[会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md) · [输入框](https://github.com/pingdotgg/t3code/blob/main/docs/user/composer.md) · [多仓库项目](https://github.com/pingdotgg/t3code/blob/main/docs/user/multi-repo-projects.md) | 侧栏将常用命令、项目和独立对话分组。项目行的加号新建对话，文件夹按钮打开项目设置。执行者与权限显示在输入框右下角，技能可从加号或斜杠选择。[T3 Code 权限菜单](https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md) |
 | Codex | 项目菜单可添加文件夹、指定主目录。新对话从主目录启动，项目级技能等配置从主目录发现。[项目与对话](https://learn.chatgpt.com/docs/projects) | 项目拥有稳定 ID，文件夹配置与对话、自动任务的归属分开。主目录决定进程工作目录和项目技能来源，其他目录按所选工具的原生能力传入。 |
 | Claude Code | 用户可以按范围维护长期指令，通过记忆入口查看、编辑已保存内容，也可控制自动记忆。[记忆文档](https://code.claude.com/docs/en/memory) | 在工具之间共享用户明确保存的记忆。输入框提供本轮预览和开关，修改一条记忆即可影响之后的适用对话。 |
 
 ## 工作区操作
 
+- T3 Code 的会话行提供置顶和改名。Relay Desk 将置顶限制在原有项目或独立对话分组，行尾显示最近活动时间，鼠标悬停或用键盘聚焦时显示操作菜单。只整理标题或顺序时保留会话时间、目录和执行状态。[T3 Code 会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md)
+- Zed 在消息编辑器中放置模型和权限配置，附加上下文有独立入口。Relay Desk 的输入框右下保留执行者、权限和发送键，左下的加号用于指定本轮接收者、选择技能和预览记忆。快捷输入 `@` 和 `/` 与菜单共用候选项。[Zed Agent Panel](https://zed.dev/docs/ai/agent-panel)
+- Codex 桌面设置提供发送键和系统、浅色、深色外观，T3 Code 用预览呈现外观选择。Relay Desk 在「通用」配置新对话与发送键，在「外观」预览三种主题并调整会话间距，在「编程工具」管理 CLI。外观同时作用于 WebKit 内容和原生窗口。[Codex 桌面设置](https://learn.chatgpt.com/docs/reference/settings) · [T3 Code 外观](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md)
 - 侧栏的新建和搜索使用带快捷键的命令行样式。页面主按钮用于当前页的创建动作，行尾按钮只作用于该行。图标按钮提供名称、悬停提示和键盘焦点。
 - 项目保留一个主文件夹，支持继续添加、设为主目录和移出。移出只更新工作台配置。独立聊天继续使用独立工作目录。
 - 每轮启动前从当前项目解析目录。工具不能接收附加目录时展示实际使用范围。目录变更后重新建立原生会话，让下一轮使用新的目录配置。
