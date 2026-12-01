@@ -116,3 +116,10 @@ function markdown(source) {
   flush();
   return html.join("");
 }
+
+function menuIndex(current, length, key) {
+  if (!length) return -1;
+  if (key === "Home") return 0;
+  if (key === "End") return length - 1;
+  return (current + (key === "ArrowUp" ? -1 : 1) + length) % length;
+}

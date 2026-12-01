@@ -26,3 +26,11 @@ test("每个消息独立关闭列表和未闭合的代码块", () => {
   assert.equal(page.markdown("1. a\n2. b\nc"), "<ol><li>a</li><li>b</li></ol><p>c</p>");
   assert.equal(page.markdown("\x60\x60\x60\n1 < 3"), "<pre><code>1 &lt; 3</code></pre>");
 });
+
+test("浮层方向键循环、首末项及空列表", () => {
+  assert.equal(page.menuIndex(0, 4, "ArrowUp"), 3);
+  assert.equal(page.menuIndex(3, 4, "ArrowDown"), 0);
+  assert.equal(page.menuIndex(1, 4, "End"), 3);
+  assert.equal(page.menuIndex(1, 4, "Home"), 0);
+  assert.equal(page.menuIndex(0, 0, "Home"), -1);
+});

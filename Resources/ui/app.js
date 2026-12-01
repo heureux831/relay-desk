@@ -4,7 +4,7 @@ let data = {harnesses: [], adapters: [], projects: [], threads: [], plugins: [],
 let page = "chat", threadId = "", projectId = "", thread = null;
 let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
 let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
-let popType = "", popAnchor = null, skillList = [], searchList = [], searchIndex = 0, modalReturn = null;
+let popType = "", popAnchor = null, skillList = [], modalReturn = null, combo = null, stopPosition = null;
 let collapsed = readPref("collapsed", false);
 const closedProjects = new Set(readPref("closedProjects", []));
 const drafts = readPref("drafts", {});
@@ -93,7 +93,7 @@ function startDraft(project = "") {
   saveDraft(); navVersion++; closeModal(); hidePop();
   page = "chat"; threadId = ""; projectId = project; thread = null;
   if (project) { closedProjects.delete(project); setPref("closedProjects", [...closedProjects]); }
-  restoreDraft(); renderNav(); renderHeader(); renderChat();
+  restoreDraft(); renderNav(); renderHeader(); renderChat(); $("#prompt").focus();
 }
 async function openThread(id) {
   if (!id) return;
@@ -102,7 +102,7 @@ async function openThread(id) {
   if (rev !== navVersion) return;
   page = "chat"; threadId = id; thread = record; projectId = record.projectId || "";
   closedProjects.delete(projectId); setPref("closedProjects", [...closedProjects]);
-  restoreDraft(); renderNav(); renderHeader(); renderChat();
+  restoreDraft(); renderNav(); renderHeader(); renderChat(); $("#prompt").focus();
 }
 function changePage(target) {
   saveDraft(); navVersion++; closeModal(); hidePop();
@@ -188,16 +188,46 @@ async function send() {
   } finally { sending = false; updateComposer(); }
 }
 
-function hidePop() { popVersion++; popType = ""; popAnchor = null; $("#popover").hidden = true; }
+function releaseCombo() { combo?.destroy(); combo = null; }
+function attachCombo(input, list) {
+  releaseCombo();
+  combo = new PickerUI.Combobox(input, list, {tabInsertsSuggestions:false, firstOptionSelectionMode:"selected"});
+  list.setAttribute("role","listbox");
+  combo.start();
+}
+function resetOptions(list) {
+  list.querySelectorAll("button").forEach((button, index) => {
+    button.id = list.id + "-option-" + index;
+    button.setAttribute("role","option");
+    button.tabIndex = -1;
+  });
+  combo?.resetSelection();
+}
+function hidePop(restore = false) {
+  if (popType) {
+    releaseCombo(); stopPosition?.(); stopPosition = null;
+    if (restore) (popAnchor?.isConnected ? popAnchor : $("#prompt"))?.focus();
+  }
+  popVersion++; popType = ""; popAnchor = null; $("#popover").hidden = true;
+}
 function pop(type, anchor, html) {
   popType = type; popAnchor = anchor;
-  const box = $("#popover");
+  const box = $("#popover"), version = popVersion;
   box.innerHTML = html; box.hidden = false;
-  const rect = anchor.getBoundingClientRect();
-  box.style.left = Math.max(8, Math.min(rect.left, innerWidth - box.offsetWidth - 8)) + "px";
-  const below = innerHeight - rect.bottom - 12;
-  const top = below >= Math.min(box.offsetHeight, 190) ? rect.bottom + 5 : Math.max(8, rect.top - box.offsetHeight - 5);
-  box.style.top = Math.min(top, innerHeight - box.offsetHeight - 8) + "px";
+  const reposition = async () => {
+    if (!anchor.isConnected) { if (version === popVersion) hidePop(); return; }
+    const pos = await PickerUI.computePosition(anchor,box,{
+      placement:"bottom-start",strategy:"fixed",
+      middleware:[PickerUI.offset(5), PickerUI.flip({padding:8}), PickerUI.shift({padding:8}),
+        PickerUI.size({padding:8,apply({availableHeight}) {
+          if (version === popVersion) box.style.maxHeight = Math.min(365,Math.max(45,availableHeight)) + "px";
+        }})]
+    });
+    if (version === popVersion) { box.style.left = pos.x + "px"; box.style.top = pos.y + "px"; }
+  };
+  stopPosition = PickerUI.autoUpdate(anchor,box,reposition);
+  if (!box.querySelector("input") && !["choose-agent-mention","choose-skill"].includes(type))
+    (box.querySelector(".chosen") || box.querySelector("button"))?.focus({preventScroll:true});
 }
 function menuItem(action, id, icon, title, detail = "", chosen = false) {
   return `<button class="menu-item ${chosen ? "chosen" : ""}" data-act="${action}" data-id="${e(id)}">${ico(icon)}
@@ -224,9 +254,8 @@ async function chooseSkills(anchor, query = "", slash = false) {
   skillList = skills;
   pop("choose-skill", anchor, `<input class="filter" id="skill-filter" aria-label="筛选 Skill" placeholder="搜索 Skill…" value="${e(query)}"><div id="skill-options"></div>`);
   drawSkills(query);
-  // Reposition after filling the list.
-  const rect = anchor.getBoundingClientRect(), box = $("#popover");
-  if (rect.bottom + box.offsetHeight + 7 > innerHeight) box.style.top = Math.max(8,rect.top - box.offsetHeight - 5) + "px";
+  attachCombo(slash ? $("#prompt") : $("#skill-filter"), $("#skill-options"));
+  resetOptions($("#skill-options"));
   if (!slash) $("#skill-filter").focus();
 }
 function drawSkills(query) {
@@ -234,22 +263,27 @@ function drawSkills(query) {
   const options = skillList.filter(s => (s.name + " " + s.detail + " " + s.source).toLocaleLowerCase().includes(term));
   $("#skill-options").innerHTML = options.map(s => menuItem("use-skill",s.id,"skill",s.name,
     s.source + (s.detail ? " · " + s.detail : ""),selectedSkills.some(p => p.id === s.id))).join("") || '<div class="no-results">没有匹配的 Skill</div>';
+  resetOptions($("#skill-options"));
 }
 function modal(html, wide = false) {
   hidePop();
-  if ($("#overlay").hidden) modalReturn = document.activeElement;
-  $("#overlay").innerHTML = `<section class="dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="dialog-title">${html}</section>`;
-  $("#overlay").hidden = false;
-  ($("#overlay [autofocus]") || $("#overlay input") || $("#overlay button"))?.focus();
+  const dialog = $("#overlay");
+  if (!dialog.open) modalReturn = document.activeElement;
+  releaseCombo();
+  dialog.innerHTML = `<section class="dialog ${wide ? "wide" : ""}">${html}</section>`;
+  if (!dialog.open) dialog.showModal();
+  (dialog.querySelector("[autofocus]") || dialog.querySelector("input") || dialog.querySelector("button"))?.focus();
 }
 function closeModal() {
   searchVersion++;
-  if (!$("#overlay").hidden) {
-    $("#overlay").hidden = true; $("#overlay").innerHTML = "";
+  const dialog = $("#overlay");
+  if (dialog.open) {
+    releaseCombo(); dialog.close(); dialog.replaceChildren();
     if (modalReturn?.isConnected) modalReturn.focus();
     modalReturn = null;
   }
 }
+$("#overlay").addEventListener("cancel", event => { event.preventDefault(); closeModal(); });
 function highlight(value, query) {
   const text = String(value || ""), at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   if (!query || at < 0) return e(text);
@@ -258,17 +292,17 @@ function highlight(value, query) {
 function searchDialog() {
   modal(`<div class="find-box">${ico("search")}<input id="find" placeholder="搜索标题或消息内容…" aria-label="搜索对话" autofocus>
     ${iconBtn("close","close","关闭搜索")}</div><div class="search-hint" id="dialog-title">最近对话</div><div class="results" id="results"></div>`, true);
-  searchList = []; void searchFor("").catch(report);
+  attachCombo($("#find"), $("#results")); void searchFor("").catch(report);
 }
 async function searchFor(query) {
   const revision = ++searchVersion;
   const rows = await call("search", {query});
   if (revision !== searchVersion || !$("#results")) return;
-  searchList = rows; searchIndex = 0;
   $("#dialog-title").textContent = query ? "匹配的对话" : "最近对话";
-  $("#results").innerHTML = rows.map((row,i) => `<button class="result ${i ? "" : "current"}" data-act="thread" data-id="${e(row.id)}">${ico("chat")}
+  $("#results").innerHTML = rows.map((row,i) => `<button class="result" data-act="thread" data-id="${e(row.id)}">${ico("chat")}
     <span class="result-main"><strong>${highlight(row.title,query)}</strong><small>${highlight(row.snippet,query)}</small></span><span class="source">${e(row.projectName || "独立对话")}</span></button>`).join("") ||
     `<div class="no-results">${query ? "没有匹配的对话" : "还没有会话记录"}</div>`;
+  resetOptions($("#results"));
 }
 async function addProject() {
   const id = await call("project.add");
@@ -293,8 +327,8 @@ async function act(action, id, element) {
       if (popType === action) hidePop(); else await chooseSkills(element);
       break;
     case "use-harness":
-      harnessId = id; setPref("harness", id); normalizePermission(); hidePop(); updateComposer(); saveDraft(); break;
-    case "use-perm": permission = id; hidePop(); updateComposer(); saveDraft(); break;
+      harnessId = id; setPref("harness", id); normalizePermission(); hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
+    case "use-perm": permission = id; hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
     case "use-skill": {
       const s = skillList.find(s => s.id === id);
       if (!s) break;
@@ -336,7 +370,7 @@ document.addEventListener("input", event => {
   adjustInput(); saveDraft();
   const sendButton = $('.send-btn[data-act="send"]');
   if (sendButton) sendButton.disabled = sending || !input.value.trim();
-  if (event.isComposing) return;
+  if (event.isComposing || composing) return;
   const match = /(?:^|\s)\/([^\s/]*)$/.exec(input.value);
   if (match) {
     if (popType === "choose-skill") { $("#skill-filter").value = match[1]; drawSkills(match[1]); }
@@ -352,34 +386,29 @@ document.addEventListener("change", event => {
   if (["harnessId","cadence"].includes(event.target.name)) updateTaskFields();
 });
 document.addEventListener("keydown", event => {
-  if (event.isComposing || event.keyCode === 229) return;
-  if (event.key === "Escape") { if (popType) hidePop(); else closeModal(); return; }
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || composing) return;
+  if (event.key === "Escape") { event.preventDefault(); if (popType) hidePop(true); else closeModal(); return; }
   if ((event.metaKey || event.ctrlKey) && ["k","n",","].includes(event.key.toLowerCase())) {
     event.preventDefault();
     const action = {k: "search", n: "new", ",": "settings"}[event.key.toLowerCase()];
     void act(action,"",null).catch(report); return;
   }
-  if (!$("#overlay").hidden && event.key === "Tab") {
-    const items = $$("#overlay input:not(:disabled), #overlay select:not(:disabled), #overlay textarea, #overlay button:not(:disabled)").filter(el => el.offsetWidth);
-    if (items.length && event.shiftKey && document.activeElement === items[0]) { event.preventDefault(); items.at(-1).focus(); }
-    else if (items.length && !event.shiftKey && document.activeElement === items.at(-1)) { event.preventDefault(); items[0].focus(); }
+  if (popType && !combo && ["ArrowUp","ArrowDown","Home","End"].includes(event.key)) {
+    const items = $$("#popover button:not(:disabled)");
+    const next = menuIndex(items.indexOf(document.activeElement),items.length,event.key);
+    items[next]?.focus(); event.preventDefault(); return;
   }
-  if (event.target.id === "find" && searchList.length) {
-    if (["ArrowDown","ArrowUp"].includes(event.key)) {
-      event.preventDefault(); searchIndex = (searchIndex + (event.key === "ArrowDown" ? 1 : -1) + searchList.length) % searchList.length;
-      $$(".result").forEach((el,i) => el.classList.toggle("current", i === searchIndex));
-      $(".result.current")?.scrollIntoView({block:"nearest"});
-    }
-    if (event.key === "Enter") { event.preventDefault(); void openThread(searchList[searchIndex].id).catch(report); }
-  }
-  if (event.key === "Enter" && popType === "choose-skill" && ["prompt","skill-filter"].includes(event.target.id) && !event.shiftKey) {
-    event.preventDefault(); $("#skill-options .menu-item")?.click(); return;
-  }
+  if (combo && event.key === "Enter" && !event.shiftKey) { event.preventDefault(); return; }
   if (event.target.id === "prompt" && event.key === "Enter" && !event.shiftKey) {
     event.preventDefault(); void send().catch(report);
   }
 });
-window.addEventListener("resize", hidePop);
+let composing = false;
+document.addEventListener("compositionstart", () => { composing = true; });
+document.addEventListener("compositionend", () => { composing = false; });
+document.addEventListener("keydown", event => {
+  if (composing || event.isComposing || event.keyCode === 229) event.stopPropagation();
+}, true);
 window.relayEvent = async (kind, payload) => {
   try {
     if (kind === "command") { await act(payload.name === "project" ? "project-add" : payload.name,"",null); return; }

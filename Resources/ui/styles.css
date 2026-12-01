@@ -82,7 +82,7 @@ main { min-width: 0; display: flex; flex-direction: column; min-height: 0 }
 .composer:focus-within { border-color: #8ca48c; box-shadow: 0 0 0 2px #63846b12, 0 3px 10px #25321f09 }
 .composer textarea { border: 0; outline: none; resize: none; width: 100%; min-height: 62px; max-height: 175px; background: transparent; display: block; padding: 1px 3px 7px; font-size: 14px; line-height: 1.65 }
 .composer textarea:focus-visible { outline: 0 }
-textarea::placeholder, input::placeholder { color: #91958b }
+textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .composer-bar { display: flex; align-items: center; gap: 3px; min-width: 0 }
 .chip-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 6px; font-size: 12px; line-height: 18px; white-space: nowrap; color: #5c645b; max-width: 160px }
 .chip-btn:hover { background: var(--soft) }
@@ -168,7 +168,12 @@ textarea::placeholder, input::placeholder { color: #91958b }
 .empty-panel .card-icon { margin: 0 auto 12px }
 .empty-panel h3 { font-size: 15px; margin: 0 0 5px; color: var(--ink) }
 .empty-panel p { font-size: 12px; margin: 0 }
-#overlay { position: fixed; inset: 0; z-index: 4; background: #27312442; display: grid; align-items: start; justify-items: center; padding: max(48px,8vh) 20px 20px }
+#overlay { border: 0; padding: 0; width: fit-content; max-width: calc(100vw - 32px); background: transparent; overflow: visible; margin: max(35px,8vh) auto auto }
+#overlay::backdrop { background: #27312442 }
+#overlay .dialog { width: min(490px,calc(100vw - 32px)) }
+#overlay .dialog.wide { width: min(590px,calc(100vw - 32px)) }
+#overlay[open] .dialog, #popover:not([hidden]) { animation: appear 140ms ease-out }
+@keyframes appear { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
 .dialog, #popover { background: #fffefa; border: 1px solid #d6dacf; border-radius: 13px; box-shadow: 0 17px 60px #1b2a2026, 0 2px 8px #1a281b10 }
 .dialog { width: min(490px,100%); max-height: 84vh; overflow: auto; padding: 21px }
 .dialog.wide { width: min(590px,100%) }
@@ -187,7 +192,7 @@ textarea::placeholder, input::placeholder { color: #91958b }
 .find-box input:focus-visible { outline: none }
 .search-hint, .menu-label { font-size: 11px; color: var(--muted); margin: 10px 6px 5px }
 .result, .menu-item { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; border-radius: 6px; padding: 7px 8px; min-width: 0 }
-.result:hover, .result.current, .menu-item:hover, .menu-item.chosen { background: #edf2e8 }
+.result:hover, .result[aria-selected="true"], .menu-item[aria-selected="true"], .menu-item:hover, .menu-item.chosen { background: #edf2e8 }
 .result strong, .menu-item strong { display: block; font-size: 13px; font-weight: 550 }
 .result small, .menu-item small { display: block; font-size: 11px; color: var(--muted); line-height: 1.6 }
 .result span, .menu-item span { min-width: 0 }
@@ -218,4 +223,8 @@ textarea::placeholder, input::placeholder { color: #91958b }
   .mark.hero-mark { width: 41px; height: 41px; border-radius: 11px }
   .welcome h1 { margin-top: 10px }
   .dialog { max-height: 86vh }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important }
 }
