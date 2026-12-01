@@ -262,6 +262,9 @@ final class Workspace {
                 message = [out.diagnostic, run.stderr].first(where: { !$0.isEmpty }) ??
                     (code == 0 ? "Harness 未返回内容，请检查协议和模型配置。" : "Harness 退出，状态码 \(code)。")
             }
+            if out.adapter == "gemini", code == 55, run.stderr.localizedCaseInsensitiveContains("trust") {
+                message = "Gemini CLI 尚未信任这个工作目录。确认目录内容后，可在输入框的权限菜单选择「信任目录 · 计划」或「信任目录 · 编辑」，再发送消息。"
+            }
         }
         do {
             try db.transaction {

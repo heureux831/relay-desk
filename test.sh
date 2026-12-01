@@ -16,6 +16,10 @@ core=("$database" Sources/Harness.swift Sources/Skills.swift Sources/Workspace.s
 suite core "${core[@]}"
 suite automation "${core[@]}" Sources/Automation.swift
 node --test Tests/desktop/view.test.cjs
+if [[ "${1:-}" == "--installed" ]]; then
+  xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "$database" Sources/Harness.swift Tests/installed/main.swift -o build/installed-tests
+  python3 Tests/installed/local_provider.py build/installed-tests
+fi
 if [[ "${1:-}" == "--desktop" ]]; then
   ./build.sh
   xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "${core[@]}" Sources/Automation.swift Sources/Actions.swift Sources/Desktop.swift Tests/desktop/main.swift -o build/desktop-tests

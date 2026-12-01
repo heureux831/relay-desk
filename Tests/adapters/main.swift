@@ -73,6 +73,13 @@ for example in samples {
     precondition(first.arguments.contains(example.readOption) && !first.arguments.contains(session))
     precondition(next.arguments.contains(example.editOption) && next.arguments.contains(example.resumeFlag) && next.arguments.contains(session))
     precondition(first.arguments.contains("test-model"))
+    if example.adapter == "gemini" {
+        precondition(!first.arguments.contains("--skip-trust") && !next.arguments.contains("--skip-trust"))
+        for (permission, mode) in [("trust-plan", "plan"), ("trust-edit", "auto_edit")] {
+            let trusted = try LaunchPlan(profile: record, permission: permission, session: "")
+            precondition(trusted.arguments.contains("--skip-trust") && trusted.arguments.contains(mode))
+        }
+    }
     if example.adapter == "cursor" {
         let planning = try LaunchPlan(profile: record, permission: "plan", session: "")
         precondition(planning.arguments.contains("plan") && !next.arguments.contains("--mode") && !next.arguments.contains("--force"))

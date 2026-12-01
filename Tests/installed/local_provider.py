@@ -1,0 +1,109 @@
+"""Run installed CLI binaries against a local deterministic model endpoint."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from uuid import uuid4
+
+MARKER = "RELAY_FIXTURE_OK"
+
+
+class Provider(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def send_body(self, content_type, body):
+        body = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def events(self, events):
+        body = "".join(f"event: {item['type']}\ndata: {json.dumps(item)}\n\n" for item in events)
+        self.send_body("text/event-stream", body)
+
+    def do_GET(self):
+        self.send_body("application/json", json.dumps({"models": [], "data": []}))
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if "/responses" in self.path:
+            ident = uuid4().hex
+            base = dict(id="resp_" + ident, object="response", model="gpt-5", created_at=1)
+            part = dict(type="output_text", text=MARKER, annotations=[])
+            msg = dict(type="message", id="msg_" + ident, role="assistant", status="completed", content=[part])
+            self.events([
+                dict(type="response.created", response={**base, "status":"in_progress", "output":[]}),
+                dict(type="response.output_item.added", output_index=0, item={**msg, "content":[], "status":"in_progress"}),
+                dict(type="response.output_text.delta", item_id=msg["id"], output_index=0, content_index=0, delta=MARKER),
+                dict(type="response.output_item.done", output_index=0, item=msg),
+                dict(type="response.completed", response={**base, "status":"completed", "output":[msg],
+                                                           "usage":{"input_tokens":8, "output_tokens":4, "total_tokens":12}}),
+            ])
+        elif "count_tokens" in self.path or "countTokens" in self.path:
+            self.send_body("application/json", '{"input_tokens":8,"totalTokens":8}')
+        elif "/messages" in self.path:
+            msg = dict(id="msg_" + uuid4().hex, type="message", role="assistant", model="claude-sonnet-4-6",
+                       content=[], stop_reason=None, stop_sequence=None, usage={"input_tokens":8, "output_tokens":0})
+            self.events([
+                dict(type="message_start", message=msg),
+                dict(type="content_block_start", index=0, content_block={"type":"text", "text":""}),
+                dict(type="content_block_delta", index=0, delta={"type":"text_delta", "text":MARKER}),
+                dict(type="content_block_stop", index=0),
+                dict(type="message_delta", delta={"stop_reason":"end_turn", "stop_sequence":None}, usage={"output_tokens":4}),
+                dict(type="message_stop"),
+            ])
+        elif "generatecontent" in self.path.lower():
+            result = dict(candidates=[{"content":{"role":"model", "parts":[{"text":MARKER}]}, "finishReason":"STOP", "index":0}],
+                          usageMetadata={"promptTokenCount":8, "candidatesTokenCount":4, "totalTokenCount":12})
+            if "stream" in self.path.lower():
+                self.send_body("text/event-stream", "data: " + json.dumps(result) + "\n\n")
+            else:
+                self.send_body("application/json", json.dumps(result))
+        else:
+            self.send_body("application/json", "{}")
+
+
+def main():
+    runner = Path(sys.argv[1]).resolve()
+    kinds = [name for name in ("codex", "claude", "gemini") if shutil.which(name)]
+    if not kinds:
+        sys.exit("需要已安装的 Codex、Claude Code 或 Gemini CLI。")
+    with tempfile.TemporaryDirectory(prefix="relay-provider-") as temp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        addr = f"http://127.0.0.1:{server.server_port}"
+        home = Path(temp)
+        for folder in (".codex", ".claude", ".gemini", "project"):
+            (home / folder).mkdir()
+        (home / ".codex/config.toml").write_text(
+            f'model_provider="fixture"\n[model_providers.fixture]\nname="Fixture"\nbase_url="{addr}/v1"\n'
+            'wire_api="responses"\nenv_key="RELAY_FIXTURE_KEY"\nsupports_websockets=false\n'
+        )
+        (home / ".gemini/settings.json").write_text(json.dumps({"security":{"auth":{"selectedType":"gemini-api-key"}},
+                                                               "general":{"enableAutoUpdate":False}}))
+        env = {
+            "PATH": os.environ["PATH"], "TMPDIR": temp, "HOME": temp, "LANG": "en_US.UTF-8",
+            "XDG_CONFIG_HOME": str(home / ".config"), "XDG_CACHE_HOME": str(home / ".cache"),
+            "CODEX_HOME": str(home / ".codex"), "RELAY_FIXTURE_KEY":"fixture",
+            "CLAUDE_CONFIG_DIR": str(home / ".claude"), "ANTHROPIC_BASE_URL":addr, "ANTHROPIC_API_KEY":"fixture",
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1", "DISABLE_AUTOUPDATER":"1",
+            "GEMINI_API_KEY":"fixture", "GOOGLE_GEMINI_BASE_URL":addr,
+            "HTTP_PROXY":"http://127.0.0.1:9", "HTTPS_PROXY":"http://127.0.0.1:9", "NO_PROXY":"localhost,127.0.0.1"
+        }
+        try:
+            for kind in kinds:
+                subprocess.run([runner, home / "project", kind], cwd=home / "project", env=env, check=True, timeout=85)
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

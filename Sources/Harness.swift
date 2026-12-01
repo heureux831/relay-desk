@@ -21,7 +21,10 @@ enum Adapter: String, CaseIterable {
         switch self {
         case .codex: choices = [("read","只读","Codex 只读沙箱"), ("edit","允许编辑","Codex 工作区写入沙箱")]
         case .claude: choices = [("read","只读","仅开放读取和搜索工具"), ("edit","允许编辑","开放读取、编辑和写入工具")]
-        case .gemini: choices = [("plan","计划模式","Gemini 的 plan 审批模式"), ("edit","允许编辑","Gemini 的 auto_edit 审批模式")]
+        case .gemini:
+            choices = [("plan","计划模式","使用本机已信任目录的 plan 模式"), ("edit","允许编辑","使用本机已信任目录的 auto_edit 模式"),
+                       ("trust-plan","信任目录 · 计划","为本次 CLI 进程信任工作目录并加载其配置，使用 plan 模式"),
+                       ("trust-edit","信任目录 · 编辑","为本次 CLI 进程信任工作目录并加载其配置，使用 auto_edit 模式")]
         case .opencode: choices = [("plan","计划模式","使用 OpenCode 的 plan agent 和本机权限规则"), ("build","构建模式","使用 OpenCode 的 build agent 和本机权限规则")]
         case .copilot: choices = [("read","只读","仅开放查看和搜索工具"), ("edit","允许编辑","增加创建和编辑文件的工具")]
         case .cursor: choices = [("read","只读","Cursor Ask 模式"), ("plan","计划模式","Cursor Plan 模式"),
@@ -96,8 +99,9 @@ struct LaunchPlan {
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         case "gemini":
-            args = ["--output-format", "stream-json", "--approval-mode", permission == "plan" ? "plan" : "auto_edit",
+            args = ["--output-format", "stream-json", "--approval-mode", permission.hasSuffix("plan") ? "plan" : "auto_edit",
                     "--prompt", "Respond to the user request provided on standard input."]
+            if permission.hasPrefix("trust-") { args.append("--skip-trust") }
             if !model.isEmpty { args += ["--model", model] }
             if !session.isEmpty { args += ["--resume", session] }
         case "opencode":
