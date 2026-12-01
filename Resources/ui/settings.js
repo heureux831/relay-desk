@@ -1,6 +1,7 @@
 "use strict";
 
 let settingsSection = "general", settingsReturn = "chat";
+const pendingPreferences = new Map();
 const settingsPages = [["general","settings","通用"],["appearance","appearance","外观"],["tools","terminal","编程工具"]];
 const sendChoices = [
   ["enter","Enter 发送","Shift + Enter 换行"],
@@ -19,9 +20,19 @@ function selectSettingsSection(section) {
   $('.settings-nav [aria-current="page"]').focus({preventScroll:true});
 }
 async function savePreference(control) {
-  const key = control.dataset.pref, value = control.value;
-  try { await call("preference.set",{key,value}); }
-  finally { await refresh(); }
+  const key = control.dataset.pref, edit = {value:control.value};
+  pendingPreferences.set(key,edit);
+  data.preferences[key] = edit.value;
+  document.documentElement.dataset.density = data.preferences.density;
+  try { await call("preference.set",{key,value:edit.value}); }
+  catch (error) {
+    $("#surface").lastSettings = null;
+    throw error;
+  }
+  finally {
+    if (pendingPreferences.get(key) === edit) pendingPreferences.delete(key);
+    await refresh();
+  }
 }
 function generalSettings() {
   const {sendKey,newTool} = data.preferences;
@@ -65,5 +76,5 @@ function renderSettings() {
   if (surface.firstElementChild?.classList.contains("settings-scroll") && surface.lastSettings === html) return;
   surface.innerHTML = html; surface.lastSettings = html;
   $(".settings-scroll").scrollTop = scroll;
-  if (key) $$("[data-pref]").find(el => el.dataset.pref === key && el.value === active.value)?.focus({preventScroll:true});
+  if (key) $$("[data-pref]").find(el => el.dataset.pref === key && (el.type !== "radio" || el.value === active.value))?.focus({preventScroll:true});
 }
