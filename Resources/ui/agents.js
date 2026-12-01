@@ -6,7 +6,7 @@ function renderAgents() {
     return `<article class="card"><div class="card-row"><span class="card-icon">${ico(a.builtin ? harnessIcon(h.adapter) : "user")}</span>
       <div class="card-text"><h3>${e(a.name)}</h3><p>${a.builtin ? "基础 Agent · 无角色" : e(a.remit)}</p></div>
       ${a.builtin ? "" : switchBtn("agent-toggle",a.id,a.enabled,(a.enabled ? "停用 " : "启用 ") + a.name)}</div>
-      <div class="card-foot"><span>${e(h.name)} · ${!h.available ? "未找到 CLI" : a.builtin ? "随对话权限运行" : a.approval === "confirm" ? "每轮先确认" : "直接运行"}</span>
+      <div class="card-foot"><span>${e(h.name)} · ${!h.available ? toolStatus(h) : a.builtin ? "随对话权限运行" : a.approval === "confirm" ? "每轮先确认" : "直接运行"}</span>
       ${a.builtin ? "" : `<button class="text-btn push" data-act="agent-edit" data-id="${e(a.id)}">编辑</button>`}</div></article>`;
   };
   const group = (title, list) => list.length ? `<section class="agent-group"><h2>${title}</h2><div class="card-list">${list.map(card).join("")}</div></section>` : "";
@@ -37,6 +37,12 @@ function showAgentForm(a) {
 function updateAgentFields(changeHarness, initialMode, initialTools) {
   const form = $('form[data-kind="agent"]'), adapter = protocol(profile(form.elements.harnessId.value).adapter);
   const mode = form.elements.permission;
+  form.querySelector('[type="submit"]').disabled = !adapter;
+  if (!adapter) {
+    mode.replaceChildren();
+    $("#agent-tools").textContent = "当前版本不支持此协议，请更换编程工具。";
+    return;
+  }
   if (changeHarness) mode.innerHTML = adapter.modes.map(m => option(m.id,m.name,initialMode || adapter.modes[0].id)).join("");
   const previousTools = !changeHarness && $("#agent-tools .tool-choices") ?
     [...form.querySelectorAll("[name=tool]:checked")].map(input => input.value) : null;

@@ -21,7 +21,7 @@ extension Workspace {
     func agentDraft(_ input: Record) throws -> Record {
         let description = try input.required("description","请描述这个岗位负责什么。")
         let harness = try db.first("SELECT * FROM harnesses WHERE id=?", [input.string("harnessId")])
-        let adapter = Adapter(rawValue: harness.string("adapter"))!
+        let adapter = try Adapter(profile:harness)
         let mode = adapter.modes[0]["id"]!
         let text = description.trimmingCharacters(in: CharacterSet(charactersIn: "。.!！ \n"))
         let tail = text.components(separatedBy: "的").last ?? text
@@ -37,7 +37,7 @@ extension Workspace {
         let name = try input.required("name","请填写 Agent 名称。")
         let remit = try input.required("remit","请填写岗位职责。")
         let harness = try db.first("SELECT * FROM harnesses WHERE id=?", [input.string("harnessId")])
-        let adapter = Adapter(rawValue: harness.string("adapter"))!
+        let adapter = try Adapter(profile:harness)
         let mode = input.string("permission"), approval = input.string("approval")
         guard ["confirm","direct"].contains(approval) else { throw DeskError("请选择本轮审批策略。") }
         if let raw = input["tools"], !(raw is NSNull), !(raw is [String]) { throw DeskError("工具清单无效。") }
@@ -69,6 +69,7 @@ extension Workspace {
 struct TurnRoute {
     let agent: Record
     let profile: Record
+    let adapter: Adapter
     let defaultAgent: Record
     let defaultMode: String
     let mode: String
@@ -96,10 +97,10 @@ extension Workspace {
         let agent = recipient == defaultID ? home : try db.first("SELECT * FROM agents WHERE id=?", [recipient])
         guard agent.flag("enabled") else { throw DeskError("接收者已停用。请选择其他 Agent，或在 Agent 页面重新启用。") }
         let profile = try db.first("SELECT * FROM harnesses WHERE id=?", [agent.string("harnessId")])
-        let kind = Adapter(rawValue: profile.string("adapter"))!
+        let kind = try Adapter(profile:profile)
         let homeProfile = home.string("harnessId") == profile.string("id") ? profile :
             try db.first("SELECT * FROM harnesses WHERE id=?", [home.string("harnessId")])
-        let homeKind = Adapter(rawValue: homeProfile.string("adapter"))!
+        let homeKind = try Adapter(profile:homeProfile)
         let baseMode = input.string("permission").nonempty ?? previous.string("permission").nonempty ?? homeKind.modes[0]["id"]!
         let homeMode = home.flag("builtin") ? baseMode : home.string("permission")
         try LaunchPlan.validate(adapter: homeKind.rawValue, permission: homeMode)
@@ -111,7 +112,7 @@ extension Workspace {
             "harness":profile.string("name"), "adapter":kind.rawValue, "model":profile.string("model"),
             "executable":profile.string("executable"), "arguments":strings(profile.string("arguments")),
             "permission":mode, "approval":agent.string("approval"), "tools":tools as Any? ?? NSNull()] as Record)
-        return TurnRoute(agent:agent,profile:profile,defaultAgent:home,defaultMode:homeMode,mode:mode,tools:tools,snapshot:snapshot)
+        return TurnRoute(agent:agent,profile:profile,adapter:kind,defaultAgent:home,defaultMode:homeMode,mode:mode,tools:tools,snapshot:snapshot)
     }
 
     func submitTurn(_ input: Record) throws -> Any {

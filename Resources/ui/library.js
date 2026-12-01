@@ -14,8 +14,8 @@ function renderLibrary() {
     content = `<div class="tool-list">${toolProfiles(data.harnesses).map(h => `<article class="card tool-row">
       <span class="card-icon ${e(h.adapter)}">${ico(harnessIcon(h.adapter))}</span>
       <div class="card-text"><h3>${e(h.name)}</h3><p class="mono" title="${e(h.executable)}">${e(h.executable)}${h.model ? " · " + e(h.model) : ""}</p></div>
-      <span class="tool-state"><i class="dot ${h.available ? "" : "off"}"></i>${h.available ? "可用" : "未找到命令"}</span>
-      <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}" aria-label="编辑 ${e(h.name)}">编辑</button></article>`).join("")}</div>`;
+      <span class="tool-state"><i class="dot ${h.available ? "" : "off"}"></i>${toolStatus(h)}</span>
+      <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}" aria-label="编辑 ${e(h.name)}" ${h.supported === false ? "disabled" : ""}>编辑</button></article>`).join("")}</div>`;
   } else if (page === "plugins") {
     title = pageHeader("插件", "从本地目录导入 Skill 插件包，在对话输入框中调用。", "plugin-import", "导入插件");
     content = data.plugins.map(p => `<article class="card"><div class="card-row">
@@ -85,10 +85,11 @@ function showTask(id) {
 function updateTaskFields(selected) {
   const h = profile($('select[name="harnessId"]').value);
   const picker = $('select[name="permission"]');
-  const options = protocol(h.adapter).modes;
+  const options = protocol(h.adapter)?.modes || [];
   const value = selected || picker.value;
   picker.innerHTML = options.map(mode => option(mode.id,mode.name,value)).join("");
-  $("#schedule-help").textContent = $('select[name="cadence"]').value === "hourly" ? "每小时按时间中的分钟数执行。" : "";
+  picker.form.querySelector('[type="submit"]').disabled = !options.length;
+  $("#schedule-help").textContent = !options.length ? "当前版本不支持此协议，请更换编程工具。" : $('select[name="cadence"]').value === "hourly" ? "每小时按时间中的分钟数执行。" : "";
 }
 async function submitForm(form) {
   if (form.dataset.kind === "memory") { await submitMemory(form); return; }

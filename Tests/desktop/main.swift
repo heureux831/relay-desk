@@ -85,6 +85,8 @@ func runSmoke() async throws {
     try "#!/bin/sh\ncat >/dev/null\necho STOP_TEST_STARTED\nexec /bin/sleep 30\n".write(to:slow,atomically:true,encoding:.utf8)
     try files.setAttributes([.posixPermissions:0o700],ofItemAtPath:slow.path)
     try desk.saveHarness(["id":"slow","name":"停止测试","adapter":"stdio","executable":slow.path])
+    try desk.saveHarness(["id":"archived","name":"历史工具配置","adapter":"stdio","executable":"/bin/cat"])
+    try desk.db.execute("UPDATE harnesses SET adapter='retired' WHERE id='archived'")
     let oldThread = try desk.db.first("SELECT id FROM threads ORDER BY rowid LIMIT 1").string("id")
     let oldRun: Int64 = 9_007_199_254_740_993
     for (id,body,config) in [(oldRun-1,"第一条历史消息","{}"),(oldRun,"第二条历史消息","{")] {

@@ -50,12 +50,19 @@ try check(cal.component(.day,from:firstFall) == 3 && cal.component(.day,from:nex
 var schedule: Record = ["id":"broken","name":"旧日程","prompt":"运行","harnessId":"echo","permission":"own","cadence":"daily","clock":"09:15"]
 try desk.saveTask(schedule)
 try desk.db.execute("UPDATE tasks SET clock='25:72',nextAt=0 WHERE id='broken'")
+try desk.saveHarness(["id":"archive","name":"历史配置","adapter":"stdio","executable":"/bin/cat"])
+var archived = schedule; archived["id"] = "old-tool"; archived["harnessId"] = "archive"
+try desk.saveTask(archived)
+try desk.db.execute("UPDATE harnesses SET adapter='retired' WHERE id='archive'")
+try desk.db.execute("UPDATE tasks SET nextAt=0.5 WHERE id='old-tool'")
 schedule["id"] = "healthy"; schedule["name"] = "有效日程"
 try desk.saveTask(schedule); try desk.db.execute("UPDATE tasks SET nextAt=1 WHERE id='healthy'")
 desk.tick(); desk.tick()
 let healthy = try desk.db.first("SELECT lastThreadId FROM tasks WHERE id='healthy'").string("lastThreadId")
 guard !healthy.isEmpty else { print("FAIL 无效日程阻塞了有效日程"); exit(1) }
 try wait(healthy)
+let oldTool = try desk.db.first("SELECT lastError,lastThreadId,nextAt FROM tasks WHERE id='old-tool'")
+try check(oldTool.string("lastError").contains("协议") && oldTool.string("lastThreadId").isEmpty && (oldTool["nextAt"] as! Double)>timestamp(),"未知协议的任务只记录本次失败，不影响下一项")
 let broken = try desk.db.first("SELECT enabled,lastError FROM tasks WHERE id='broken'")
 try check(!broken.flag("enabled") && !broken.string("lastError").isEmpty,"损坏的日程暂停并可检查原因")
 schedule["id"] = "broken"; schedule["name"] = "已修正"

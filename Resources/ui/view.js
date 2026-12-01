@@ -48,6 +48,10 @@ function threadsByProject(threads) {
 function toolProfiles(profiles) {
   return [...profiles.filter(p => p.available), ...profiles.filter(p => !p.available)];
 }
+function toolStatus(profile) {
+  if (profile.supported === false) return "当前版本不支持此协议";
+  return profile.available ? "可用" : "未找到命令";
+}
 function ico(name, cls = "") {
   return `<svg class="icon ${e(cls)}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ""}</svg>`;
 }
@@ -67,7 +71,8 @@ const protocol = id => data.adapters.find(adapter => adapter.id === id);
 const modeName = id => data.adapters.flatMap(adapter => adapter.modes).find(mode => mode.id === id)?.name || id;
 const harnessIcon = adapter => adapter === "claude" ? "claude" : "terminal";
 function defaultHarness(profiles, remembered) {
-  return profiles.find(h => h.id === remembered)?.id || profiles.find(h => h.available)?.id || profiles[0]?.id || "codex";
+  const supported = profiles.filter(h => h.supported !== false);
+  return supported.find(h => h.id === remembered)?.id || supported.find(h => h.available)?.id || supported[0]?.id || "codex";
 }
 const shortTime = seconds => new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
 const dateTime = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
@@ -193,8 +198,9 @@ function costEstimate(run, adapter, inputRate, outputRate) {
   return (inputs*rates[0] + run.outputTokens*rates[1])/1e6;
 }
 
-function recipientIssue(agent, harness) {
+function recipientIssue(agent, harness, home) {
   if (!agent?.enabled) return {message:"接收者已停用。请选择其他 Agent，或重新启用。",action:"agents",label:"管理 Agent"};
+  if (harness?.supported === false || home?.supported === false) return {message:"当前版本不支持所选编程工具的协议。请选择其他编程工具。",action:"settings",label:"编程工具设置"};
   if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"settings",label:"配置编程工具"};
   return null;
 }

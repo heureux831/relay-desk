@@ -10,6 +10,7 @@ test("首次启动选择已安装的编程工具，后续沿用用户选择", ()
   const profiles = [{id:"codex", available:false}, {id:"gemini", available:true}];
   assert.equal(page.defaultHarness(profiles, ""), "gemini");
   assert.equal(page.defaultHarness(profiles, "codex"), "codex");
+  assert.equal(page.defaultHarness([{id:"archive",available:false,supported:false},...profiles],"archive"),"gemini");
 });
 
 test("工具列表优先展示可用命令，保留每组顺序和原始配置", () => {
@@ -67,9 +68,12 @@ test("估算使用用户单价，区分缓存口径、真实零和缺字段", ()
   assert.equal(page.costEstimate(r,"codex",0,0),0);
 });
 
-test("接收者停用、命令缺失和已就绪分别指向正确入口", () => {
+test("接收者停用、协议不支持、命令缺失和已就绪分别指向正确入口", () => {
   assert.equal(page.recipientIssue({enabled:false},{available:true}).action,"agents");
   assert.equal(page.recipientIssue({enabled:true},{available:false,executable:"missing"}).action,"settings");
+  const unsupported = {available:false,supported:false,executable:"/bin/cat"};
+  assert.match(page.recipientIssue({enabled:true},unsupported).message,/不支持.*协议/);
+  assert.match(page.recipientIssue({enabled:true},{available:true},unsupported).message,/不支持.*协议/);
   assert.equal(page.recipientIssue({enabled:true},{available:true}),null);
 });
 

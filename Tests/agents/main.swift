@@ -42,6 +42,18 @@ do {
     draft["tools"] = ["Read"]; draft["harnessId"] = "codex"
     try expect(rejected { _ = try desk.saveAgent(draft) },"拒绝沙箱协议逐工具限制")
     try expect(rejected { try desk.toggleAgent(["id":"base:codex","enabled":false]) },"基础 Agent")
+    try desk.saveHarness(["id":"archived","name":"历史配置","adapter":"stdio","executable":"/bin/cat"])
+    try desk.db.execute("INSERT INTO threads(id,title,harnessId,defaultAgentId,permission,updated) VALUES('archive-thread','旧协议会话','archived','base:archived','own',0)")
+    try desk.db.execute("UPDATE harnesses SET adapter='retired' WHERE id='archived'")
+    let archived = try (desk.state()["harnesses"] as! [Record]).first { $0.string("id") == "archived" }!
+    try expect(!archived.flag("available"),"无法识别的协议禁止执行，即使命令存在")
+    try expect(rejected { _ = try desk.agentDraft(["description":"审阅","harnessId":"archived"]) },"未知协议的任命草案")
+    try expect(rejected { _ = try desk.saveAgent(["name":"审阅","remit":"检查记录","harnessId":"archived"]) },"未知协议的任命")
+    for (home,recipient) in [("archived","codex"),("codex","archived"),("archived","archived")] {
+        try expect(rejected { _ = try desk.submitTurn(["text":"检查","defaultAgentId":"base:" + home,"recipientId":"base:" + recipient]) },"默认或临时工具协议无法识别")
+    }
+    try expect(rejected { _ = try desk.submitTurn(["threadId":"archive-thread","text":"继续"]) },"老会话报告不可用协议")
+    try expect(try desk.db.rows("SELECT id FROM threads").count == 2 && desk.thread("archive-thread").string("title") == "旧协议会话","历史可读且无多余会话")
 }
 do {
     let desk = try Workspace(root:root,resources:resource,home:root)

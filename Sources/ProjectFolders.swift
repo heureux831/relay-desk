@@ -90,8 +90,7 @@ extension Workspace {
 
     func turnFolders(_ project: String, route: TurnRoute) throws -> [String] {
         let paths = try projectPaths(project)
-        let kind = Adapter(rawValue:route.profile.string("adapter"))!
-        let used = kind.multipleFolders ? paths : Array(paths.prefix(1))
+        let used = route.adapter.multipleFolders ? paths : Array(paths.prefix(1))
         for path in used { _ = try checkedFolder(path) }
         return used
     }

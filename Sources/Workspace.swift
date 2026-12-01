@@ -59,7 +59,9 @@ final class Workspace {
     func state() throws -> Record {
         let profiles = try db.rows("SELECT * FROM harnesses ORDER BY rowid").map { row -> Record in
             var result = row
-            result["available"] = LaunchPlan.locate(row.string("executable")) != nil
+            let supported = Adapter(rawValue:row.string("adapter")) != nil
+            result["supported"] = supported
+            result["available"] = supported && LaunchPlan.locate(row.string("executable")) != nil
             result["arguments"] = strings(row.string("arguments"))
             return result
         }

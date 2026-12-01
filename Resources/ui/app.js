@@ -17,7 +17,7 @@ const projectName = id => data.projects.find(p => p.id === id)?.name || "独立�
 const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""));
 const draftKey = () => threadId || "draft:" + projectId;
 const stoppingThreads = new Set();
-const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId));
+const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId),profile(harnessId));
 const busy = () => Boolean(threadId && data.running.includes(threadId));
 const titles = {memory: "记忆", usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "编程工具设置"};
 const starters = [
@@ -236,16 +236,18 @@ function updateComposer() {
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
   const roots = data.projects.find(p => p.id === projectId)?.folders || [];
   const adapter = protocol(profile(receiver?.harnessId || harnessId)?.adapter);
-  const readOnlyCodex = adapter?.id === "codex" && (receiver && !receiver.builtin ? receiver.permission : recipientId ? "read" : permission) === "read";
+  const lockedMode = Boolean(recipientId || (home && !home.builtin));
+  const activeMode = receiver && !receiver.builtin ? receiver.permission : recipientId ? adapter?.modes[0]?.id : permission;
+  const modeTitle = !adapter ? "当前版本不支持此协议" : lockedMode ? "本轮使用接收者的已配置权限" : "切换权限方案";
   let folderHint = "";
   if (roots.length > 1 && !adapter?.multipleFolders) folderHint = `${adapter?.name || "当前工具"} 本轮仅传入主文件夹`;
-  else if (roots.length > 1 && readOnlyCodex) folderHint = `以只读权限引用 ${roots.length - 1} 个附加目录`;
+  else if (roots.length > 1 && adapter?.id === "codex" && activeMode === "read") folderHint = `以只读权限引用 ${roots.length - 1} 个附加目录`;
   $("#folder-scope").textContent = folderHint;
   const issue = deliveryIssue();
   $("#delivery-issue").innerHTML = issue ? `<span>${e(issue.message)}</span> <button class="text-btn" data-act="${issue.action}">${issue.label}</button>` : "";
   const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
-    <button class="chip-btn" data-act="choose-perm" ${recipientId || (home && !home.builtin) ? 'disabled title="本轮使用接收者的已配置权限"' : 'title="切换权限方案"'}>${ico("shield")}${e(modeName(receiver && !receiver.builtin ? receiver.permission : recipientId ? protocol(profile(receiver?.harnessId)?.adapter)?.modes[0]?.id : permission))}${ico("down","down")}</button>
+    <button class="chip-btn" data-act="choose-perm" title="${modeTitle}" ${!adapter || lockedMode ? "disabled" : ""}>${ico("shield")}${e(adapter ? modeName(activeMode) : "权限不可用")}${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-skill" title="选择技能（/）">${ico("skill")}技能</button>
     <button class="chip-btn" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}${useMemory ? "记忆" : "记忆已关"}</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
@@ -335,7 +337,7 @@ function pick(type, anchor) {
   hidePop();
   const h = profile(harnessId);
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
-    p.available ? p.model || protocol(p.adapter).name : "未找到可执行文件","base:" + p.id === defaultAgentId)).join("") +
+    p.available ? p.model || protocol(p.adapter).name : toolStatus(p),"base:" + p.id === defaultAgentId)).join("") +
     data.agents.filter(a => !a.builtin && a.enabled).map(a => menuItem("use-agent",a.id,"user",a.name,profile(a.harnessId).name + " · " + a.remit,a.id === defaultAgentId)).join("") + '<hr class="menu-divider">' +
     menuItem("settings","","settings","配置编程工具"));
   if (type === "choose-perm") {

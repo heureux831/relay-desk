@@ -4,6 +4,13 @@ import Foundation
 enum Adapter: String, CaseIterable {
     case codex, claude, gemini, opencode, copilot, cursor, stdio
 
+    init(profile: Record) throws {
+        guard let adapter = Self(rawValue:profile.string("adapter")) else {
+            throw DeskError("当前版本不支持此编程工具的协议。请选择其他编程工具。")
+        }
+        self = adapter
+    }
+
     var name: String {
         switch self {
         case .codex: return "Codex"
@@ -100,7 +107,7 @@ struct LaunchPlan {
     init(profile: Record, permission: String, session: String, tools requestedTools: [String]? = nil, role: String = "", additionalFolders: [String] = []) throws {
         adapter = profile.string("adapter")
         priorSession = session
-        guard let kind = Adapter(rawValue: adapter) else { throw DeskError("未知协议。") }
+        let kind = try Adapter(profile:profile)
         let effectiveTools = try kind.validatedTools(requestedTools, mode: permission)
         guard let url = Self.locate(profile.string("executable")) else {
             throw DeskError("找不到可执行文件 \(profile.string("executable"))。请在编程工具设置中填写命令或绝对路径。")
