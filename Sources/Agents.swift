@@ -91,7 +91,8 @@ extension Workspace {
         let legacyBase = input.string("harnessId").nonempty.map { "base:" + $0 }
         let defaultID = input.string("defaultAgentId").nonempty ?? legacyBase ?? previous.string("defaultAgentId")
         let home = try db.first("SELECT * FROM agents WHERE id=?", [defaultID])
-        let recipient = input.string("recipientId").nonempty ?? defaultID
+        let explicitRecipient = input.string("recipientId").nonempty
+        let recipient = explicitRecipient ?? defaultID
         let agent = recipient == defaultID ? home : try db.first("SELECT * FROM agents WHERE id=?", [recipient])
         guard agent.flag("enabled") else { throw DeskError("接收者已停用。请选择其他 Agent，或在 Agent 页面重新启用。") }
         let profile = try db.first("SELECT * FROM harnesses WHERE id=?", [agent.string("harnessId")])
@@ -102,7 +103,7 @@ extension Workspace {
         let baseMode = input.string("permission").nonempty ?? previous.string("permission").nonempty ?? homeKind.modes[0]["id"]!
         let homeMode = home.flag("builtin") ? baseMode : home.string("permission")
         try LaunchPlan.validate(adapter: homeKind.rawValue, permission: homeMode)
-        let mode = recipient == defaultID ? homeMode :
+        let mode = explicitRecipient == nil ? homeMode :
             (agent.flag("builtin") ? kind.modes[0]["id"]! : agent.string("permission"))
         let tools = try kind.validatedTools((agent["tools"] as? String).map(strings), mode: mode)
         let snapshot = try encoded(["agentId": recipient, "name":agent.string("name"), "builtin":agent.flag("builtin"),

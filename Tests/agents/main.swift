@@ -22,6 +22,11 @@ sqlite3_close(db)
 var savedId = ""
 do {
     let desk = try Workspace(root:root,resources:resource,home:root)
+    let edit: Record = ["defaultAgentId":"base:codex","permission":"edit"]
+    var mention = edit; mention["recipientId"] = "base:codex"
+    let mentioned = try desk.route(mention,previous:[:])
+    try expect(mentioned.mode == "read" && mentioned.defaultMode == "edit","显式 @ 基础 Agent 使用输入框所示本轮模式")
+    try expect(try desk.route(edit,previous:[:]).mode == "edit","普通消息保留对话默认模式")
     try expect(try desk.thread("old").string("defaultAgentId") == "base:codex","旧会话")
     try expect(try desk.agents().filter { $0.flag("builtin") }.count == 6,"基础 Agent")
     try desk.saveHarness(["id":"other","name":"第二份 Claude","adapter":"claude","executable":"claude"])

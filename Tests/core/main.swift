@@ -127,6 +127,12 @@ func exercise(_ base: URL, resources: URL) throws {
     var specialist = try desk.agentDraft(["description":"负责接口的后端开发","harnessId":"claude"])
     specialist["tools"] = ["Read"]
     let agent = try desk.saveAgent(specialist)
+    let selfMention = try desk.send(["text":"核对项目说明","defaultAgentId":"base:codex","recipientId":"base:codex","permission":"edit"])
+    let mentionedReply = try wait(selfMention), mentionedArgs = try lastCall()["args"] as! [String]
+    try check(mentionedReply.string("permission") == "read" && mentionedArgs.contains("read-only") &&
+        desk.thread(selfMention).string("permission") == "edit","显式派单、实际参数和持久化的默认权限")
+    try desk.send(["threadId":selfMention,"text":"继续普通对话"]); _ = try wait(selfMention)
+    try check((try lastCall()["args"] as! [String]).contains("workspace-write"),"下一轮恢复对话默认权限")
     let primary = try desk.send(["text":"new default","defaultAgentId":"base:codex","permission":"read"])
     _ = try wait(primary)
     let order: Record = ["threadId":primary,"text":"inspect the fixture","recipientId":agent,"permission":"read"]
