@@ -9,6 +9,7 @@ const agentById = id => data.agents.find(a => a.id === id);
 const actualAgent = () => agentById(recipientId || defaultAgentId);
 let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
 let popType = "", popAnchor = null, skillList = [], modalReturn = null, combo = null, stopPosition = null;
+let skillFromInput = false;
 let collapsed = readPref("collapsed", false);
 const closedProjects = new Set(readPref("closedProjects", []));
 const drafts = readPref("drafts", {});
@@ -159,19 +160,21 @@ function changePage(target) {
   page = target; renderNav(); renderHeader(); renderLibrary();
 }
 function composer() {
-  return `<div class="composer"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div>
+  const projectPicker = !threadId ? `<button class="context-btn" data-act="choose-project" title="选择新对话的工作目录">
+    ${ico(projectId ? "folder" : "chat")}<span class="truncate">${e(projectName(projectId))}</span>${ico("down")}</button>` : "";
+  return `<div class="composer"><div class="turn-context"><div id="recipient"></div><div id="skill-tags" class="skill-tags"></div></div>
     <textarea id="prompt" aria-label="消息" rows="2" placeholder="描述任务，输入 @ 选择 Agent，/ 调用技能…"></textarea>
-    <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div><div id="folder-scope"></div></div>`;
+    <div class="composer-bar" id="composer-bar"></div><div id="delivery-issue" role="status"></div></div>
+    <div class="composer-meta"><div class="compose-context">${projectPicker}<span id="folder-scope"></span></div><span class="composer-hint"></span></div>`;
 }
 function renderChat(incoming = new Set()) {
   if (!threadId) {
     $("#surface").innerHTML = `<div class="welcome-scroll"><section class="welcome">
-      <h1>${projectId ? "在项目中开始对话" : "今天想做什么？"}</h1><div class="context-line"><button class="context-btn" data-act="choose-project" title="选择工作目录">
-        ${ico(projectId ? "folder" : "chat")}${e(projectName(projectId))}${ico("down")}</button><span>·</span><span>${projectId ? "在此项目目录中工作" : "使用单独的工作目录"}</span></div>
+      <h1>${projectId ? `在${e(projectName(projectId))}中开始对话` : "今天想做什么？"}</h1>
       ${composer()}<div class="quick-start" aria-label="常用指令">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
   } else {
     $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><button class="jump-latest secondary" data-act="latest" hidden>回到最新 ↓</button><div class="compose-inner">
-      ${composer()}<div class="composer-hint"></div></div></div>`;
+      ${composer()}</div></div>`;
     $(".thread-scroll").addEventListener("scroll", updateJump, {passive:true});
     renderMessages(true, null, incoming);
   }
@@ -260,11 +263,11 @@ function updateComposer() {
   $("#folder-scope").textContent = folderHint;
   const issue = deliveryIssue();
   $("#delivery-issue").innerHTML = issue ? `<span>${e(issue.message)}</span> <button class="text-btn" data-act="${issue.action}">${issue.label}</button>` : "";
-  const html = `<button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
-    ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button><span class="sep"></span>
+  const html = `<button class="context-add" data-act="choose-context" title="添加上下文" aria-label="添加上下文" aria-haspopup="true">${ico("plus")}</button>
+    ${useMemory ? "" : `<button class="memory-off" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}记忆已关</button>`}
+    <button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
+    ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button>
     <button class="chip-btn" data-act="choose-perm" title="${modeTitle}" ${!adapter || lockedMode ? "disabled" : ""}>${ico("shield")}${e(adapter ? modeName(activeMode) : "权限不可用")}${ico("down","down")}</button>
-    <button class="chip-btn" data-act="choose-skill" title="选择技能（/）">${ico("skill")}技能</button>
-    <button class="chip-btn" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}${useMemory ? "记忆" : "记忆已关"}</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
   const bar = $("#composer-bar");
@@ -322,6 +325,7 @@ function hidePop(restore = false) {
   if (popType) {
     releaseCombo(); stopPosition?.(); stopPosition = null;
     if (restore) (popAnchor?.isConnected ? popAnchor : $("#prompt"))?.focus();
+    $("#popover").replaceChildren();
   }
   popVersion++; popType = ""; popAnchor = null; $("#popover").hidden = true;
 }
@@ -352,6 +356,9 @@ function pick(type, anchor) {
   if (popType === type) { hidePop(); return; }
   hidePop();
   const h = profile(harnessId);
+  if (type === "choose-context") pop(type,anchor,[
+    ["choose-recipient","user","指定本轮 Agent","@"],["choose-skill","skill","选择技能","/"],["memory-preview","memory","本轮记忆",""]
+  ].map(([action,icon,title,key])=>`<button class="menu-item" data-act="${action}">${ico(icon)}<span class="item-main">${title}</span>${key ? `<kbd>${key}</kbd>` : ""}</button>`).join(""));
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
     p.available ? p.model || protocol(p.adapter).name : toolStatus(p),"base:" + p.id === defaultAgentId)).join("") +
     data.agents.filter(a => !a.builtin && a.enabled).map(a => menuItem("use-agent",a.id,"user",a.name,profile(a.harnessId).name + " · " + a.remit,a.id === defaultAgentId)).join("") + '<hr class="menu-divider">' +
@@ -367,12 +374,22 @@ async function chooseSkills(anchor, query = "", slash = false) {
   hidePop(); const version = popVersion;
   const skills = await call("skills", {projectId});
   if (version !== popVersion || page !== "chat" || !anchor.isConnected) return;
-  skillList = skills;
+  skillList = skills; skillFromInput = slash;
   pop("choose-skill", anchor, `<input class="filter" id="skill-filter" aria-label="筛选 Skill" placeholder="搜索 Skill…" value="${e(query)}"><div id="skill-options"></div>`);
   drawSkills(query);
   attachCombo(slash ? $("#prompt") : $("#skill-filter"), $("#skill-options"));
   resetOptions($("#skill-options"));
   if (!slash) $("#skill-filter").focus();
+}
+function drawRecipients(query, inline) {
+  const rows = matchingRecipients(data.agents,data.harnesses,query);
+  $("#agent-options").innerHTML = rows.map(a => menuItem(inline ? "mention-agent" : "assign-agent",a.id,"user",a.name,profile(a.harnessId)?.name,a.id===recipientId)).join("") || '<div class="no-results">没有匹配的 Agent</div>';
+  resetOptions($("#agent-options"));
+}
+function chooseRecipient() {
+  const anchor = $('[data-act="choose-context"]');
+  hidePop(); pop("choose-recipient",anchor,'<input class="filter" id="agent-filter" aria-label="搜索本轮接收者" placeholder="搜索 Agent…"><div id="agent-options"></div>');
+  attachCombo($("#agent-filter"),$("#agent-options")); drawRecipients("",false); $("#agent-filter").focus();
 }
 function drawSkills(query) {
   const term = query.toLocaleLowerCase();
@@ -430,7 +447,7 @@ async function addProject() {
   if (id) { await refresh(); startDraft(id); }
 }
 async function act(action, id, element) {
-  if (action !== "thread-menu" && !action.startsWith("choose-") && !action.startsWith("use-")) hidePop();
+  if (action !== "thread-menu" && !action.startsWith("choose-") && !action.startsWith("use-")) hidePop(popType==="choose-context");
   switch (action) {
     case "new": startDraft(); break;
     case "project-chat": startDraft(id); break;
@@ -478,17 +495,21 @@ async function act(action, id, element) {
     case "memory-preview": case "memory-use": case "memory-new": case "memory-edit": case "memory-from-message": case "memory-filter":
     case "memory-toggle": case "memory-delete": case "memory-confirm-delete": await memoryAction(action,id); break;
     case "close": closeModal(); break;
-    case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;
+    case "choose-context": case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;
+    case "choose-recipient": chooseRecipient(); break;
     case "choose-skill":
-      if (popType === action) hidePop(); else await chooseSkills(element);
+      await chooseSkills($('[data-act="choose-context"]'));
       break;
     case "approve-once": closeModal(true); break;
     case "clear-recipient": recipientId = ""; saveDraft(); updateComposer(); $("#prompt").focus(); break;
-    case "mention-agent": {
-      const input = $("#prompt"), cut = inlineTrigger(input.value,input.selectionStart);
-      if (!cut || cut.kind !== "@") break;
+    case "assign-agent": case "mention-agent": {
+      const input = $("#prompt");
+      if (action === "mention-agent") {
+        const cut = inlineTrigger(input.value,input.selectionStart);
+        if (!cut || cut.kind !== "@") break;
+        input.setRangeText("",cut.start,input.selectionStart,"end");
+      }
       recipientId = id;
-      input.setRangeText("",cut.start,input.selectionStart,"end");
       hidePop(); updateComposer(); adjustInput(); saveDraft(); input.focus(); break;
     }
     case "use-agent":
@@ -504,7 +525,7 @@ async function act(action, id, element) {
       else selectedSkills = [...selectedSkills, {id: s.id, name: s.name}];
       const input = $("#prompt");
       const token = inlineTrigger(input.value,input.selectionStart);
-      if (token?.kind === "/") input.setRangeText("",token.start,input.selectionStart,"end");
+      if (skillFromInput && token?.kind === "/") input.setRangeText("",token.start,input.selectionStart,"end");
       hidePop(); updateComposer(); adjustInput(); saveDraft(); input.focus(); break;
     }
     case "remove-skill": selectedSkills = selectedSkills.filter(s => s.id !== id); updateComposer(); saveDraft(); break;
@@ -540,6 +561,7 @@ document.addEventListener("input", event => {
   const input = event.target;
   if (input.id === "find") void searchFor(input.value).catch(report);
   if (input.id === "skill-filter") drawSkills(input.value);
+  if (input.id === "agent-filter") drawRecipients(input.value,false);
   if (input.id !== "prompt") return;
   adjustInput(); saveDraft();
   const sendButton = $('.send-btn[data-act="send"]');
@@ -551,12 +573,10 @@ document.addEventListener("input", event => {
       hidePop(); pop("choose-agent-mention",input,'<div id="agent-options" aria-label="本轮接收者"></div>');
       attachCombo(input,$("#agent-options"));
     }
-    const rows = data.agents.filter(a => a.enabled && (a.name + " " + a.remit + " " + profile(a.harnessId).name).toLocaleLowerCase().includes(token.query.toLocaleLowerCase()));
-    $("#agent-options").innerHTML = rows.map(a => menuItem("mention-agent",a.id,"user",a.name,profile(a.harnessId).name)).join("") || '<div class="no-results">没有匹配的 Agent</div>';
-    resetOptions($("#agent-options"));
+    drawRecipients(token.query,true);
   } else if (token?.kind === "/") {
     if (popType === "choose-skill") { $("#skill-filter").value = token.query; drawSkills(token.query); }
-    else void chooseSkills($('[data-act="choose-skill"]'),token.query,true).catch(report);
+    else void chooseSkills(input,token.query,true).catch(report);
   } else hidePop();
 });
 document.addEventListener("submit", event => {

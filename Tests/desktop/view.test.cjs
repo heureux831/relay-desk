@@ -131,6 +131,13 @@ test("侧栏时间按本地日期显示，跨午夜改为月日", () => {
   assert.equal(page.threadTime(NaN),"");
 });
 
+test("菜单和 @ 同时按职责、名字和工具筛选启用的执行者", () => {
+  const profiles=[{id:"cc",name:"Claude Code"}];
+  const people=[{id:"a",name:"后端",remit:"维护 SQL",enabled:true,harnessId:"cc"},{id:"b",name:"旧后端",enabled:false,harnessId:"cc"}];
+  for (const query of [" 后端 ","sql","CLAUDE",""]) assert.deepEqual(Array.from(page.matchingRecipients(people,profiles,query),a=>a.id),["a"]);
+  assert.equal(page.matchingRecipients(people,profiles,"前端").length,0);
+});
+
 test("历史配置快照解析单独失败，合法快照继续提供模型和工具", () => {
   for (const raw of [null,"","{","null","[]","true"]) assert.equal(page.readRunSnapshot(raw),null);
   assert.equal(page.readRunSnapshot('{"model":"test","tools":[]}').model,"test");

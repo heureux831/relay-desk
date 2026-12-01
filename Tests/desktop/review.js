@@ -22,6 +22,11 @@ await window.relayEvent("state",{});
 newChat(); click("choose-harness");
 el('[data-act="use-harness"][data-id="archived"]').click();
 fill(el("#prompt"),"历史配置");
+const toolbar = el("#composer-bar").getBoundingClientRect();
+for (const action of ["choose-context","choose-harness","choose-perm","send"]) {
+  const rect = btn(action).getBoundingClientRect();
+  if (rect.left<toolbar.left-1 || rect.right>toolbar.right+1 || rect.width===0) throw Error("最小窗口输入控件超出边界 "+action);
+}
 if (!btn("send").disabled || !btn("choose-perm").disabled || !el("#delivery-issue").textContent.includes("不支持")) throw Error("未知协议的对话可恢复");
 click("choose-harness");
 el('[data-act="use-harness"][data-id="codex"]').click();

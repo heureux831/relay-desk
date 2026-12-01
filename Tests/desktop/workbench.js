@@ -64,7 +64,7 @@ fill(el("#prompt"),"@后端");
 await wait(() => action("mention-agent"),"@ 候选");
 el("#prompt").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
 if (!el("#recipient").innerText.includes("后端开发")) throw Error("缺少本轮接收者");
-action("choose-skill").click();
+action("choose-context").click(); action("choose-skill").click();
 await wait(() => document.querySelector("#skill-options button"),"选择本轮技能");
 const skill = [...document.querySelectorAll("#skill-options button")].find(b => b.innerText.includes("review-changes"));
 skill.click();

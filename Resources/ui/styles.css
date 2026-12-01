@@ -91,30 +91,37 @@ main { min-width: 0; display: flex; flex-direction: column; min-height: 0 }
 .welcome-scroll { flex: 1; display: grid; overflow-y: auto; align-items: safe center; padding: 46px clamp(26px,5vw,84px) 65px }
 .welcome { width: 100%; max-width: 730px; margin: auto }
 .welcome h1, .page-title h1 { font-size: clamp(27px,3vw,36px); font-weight: 640; line-height: 1.35; letter-spacing: -.055em; margin: 17px 0 6px }
-.welcome .context-line { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; margin: 0 0 23px }
-.context-btn { display: inline-flex; gap: 6px; align-items: center; color: var(--green); border-radius: 5px; padding: 2px 5px; margin-left: -5px; font-weight: 550 }
+.welcome h1 { text-align:center; margin:0 0 24px; overflow-wrap:anywhere }
+.context-btn { display: inline-flex; gap: 5px; align-items: center; max-width:100%; color:var(--muted); border-radius: 5px; padding: 2px 5px; font-size:12px; font-weight:550 }
+.context-btn .icon { width:14px; height:14px }
 .context-btn:hover { background: var(--green-soft) }
 .context-btn svg:last-child { width: 11px; height: 11px }
-.composer { background: var(--paper); border: 1px solid var(--control-line); border-radius: 15px; box-shadow: var(--shadow); padding: 13px 14px 11px; min-width: 0 }
+.composer { background: var(--paper); border: 1px solid var(--control-line); border-radius: 18px; box-shadow: var(--shadow); padding: 15px 13px 10px; min-width: 0 }
 .composer:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px var(--focus-ring), var(--shadow) }
 .composer textarea { border: 0; outline: none; resize: none; width: 100%; min-height: 62px; max-height: 175px; background: transparent; display: block; padding: 1px 3px 7px; font-size: 14px; line-height: 1.65 }
 .composer textarea:focus-visible { outline: 0 }
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .composer-bar { display: flex; align-items: center; gap: 3px; min-width: 0 }
+.context-add { width:30px; height:30px; flex:none; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; color:var(--secondary-ink) }
+.context-add:hover { background:var(--soft); border-color:var(--control-line) }
+.memory-off { display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:3px 5px; color:var(--muted) }
+.memory-off .icon { width:13px; height:13px }
+.turn-context,.compose-context { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0 }
+.turn-context > :empty { display:none }
+.composer-meta { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:5px 4px 0; min-height:16px }
 .chip-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 6px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--secondary-ink); max-width: 160px }
 .chip-btn:hover { background: var(--soft) }
-.chip-btn.primary-chip { color: var(--green-deep); background: var(--green-soft); font-weight: 600; margin-right: 4px }
+.chip-btn.primary-chip { color:var(--ink); font-weight:600; margin-left:auto }
 .chip-btn .icon { width: 14px; height: 14px }
 .chip-btn .down, .down { width: 10px; height: 10px; opacity: .7 }
-.sep { height: 14px; width: 1px; background: var(--line); margin: 0 3px }
-.send-btn { display: grid; place-items: center; width: 31px; height: 31px; flex: none; margin-left: auto; border-radius: 9px; background: var(--action); color: var(--on-action) }
+.send-btn { display: grid; place-items: center; width: 31px; height: 31px; flex: none; margin-left: 4px; border-radius: 50%; background: var(--action); color: var(--on-action) }
 .send-btn:disabled { opacity: 1; background: var(--disabled-bg); color: var(--disabled-ink) }
 .send-btn:not(:disabled):hover { background: var(--action-hover) }
 .send-btn.stop { background: var(--stop); color: var(--on-action) }
 .skill-tags { display: flex; flex-wrap: wrap; gap: 5px }
 .skill-tag { display: inline-flex; align-items: center; gap: 5px; color: var(--green-deep); background: var(--green-soft); border: 1px solid var(--accent-line); border-radius: 5px; padding: 2px 6px; font: 11px/1.45 var(--mono); margin-bottom: 6px }
 .skill-tag .icon { width: 11px; height: 11px }
-.quick-start { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px }
+.quick-start { display: flex; justify-content:center; flex-wrap: wrap; gap: 7px; margin-top: 20px }
 .starter { padding: 4px 10px 4px 5px; border: 1px solid var(--line); border-radius: 18px; background: var(--paper); display: flex; gap: 6px; align-items: center; text-align: left; color: var(--secondary-ink); font-size: 12px; font-weight: 550 }
 .starter:hover { background: var(--hover); border-color: var(--accent-line) }
 .mini-tile { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--green-soft); color: var(--green-deep); flex: none }
@@ -131,7 +138,14 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .avatar { display: grid; place-items: center; border-radius: 6px; background: var(--green-soft); color: var(--green); width: 23px; height: 23px }
 .avatar.user { background: var(--gold-soft); color: var(--gold) }
 .avatar .icon { width: 14px; height: 14px }
-.message.user .body { margin-left: 31px; background: var(--bubble); border-radius: 2px 10px 10px 10px; padding: 9px 13px; width: fit-content; max-width: calc(100% - 31px); white-space: pre-wrap; overflow-wrap: anywhere }
+.message.user { display:flex; flex-direction:column; align-items:flex-end; gap:3px; margin-bottom:19px }
+.message.user .body { background:var(--bubble); border-radius:15px 15px 4px 15px; padding:9px 15px; max-width:85%; white-space:pre-wrap; overflow-wrap:anywhere }
+.message.user .msg-meta { order:2; margin:0; gap:6px }
+.message.user .msg-meta strong { font-size:11px; font-weight:500; color:var(--muted) }
+.message.user .avatar { display:none }
+.message.user .msg-meta .icon-btn { width:20px; height:20px }
+.message.user .msg-meta .icon { height:12px; width:12px }
+.message.user .msg-skills { order:1; margin:0 }
 .message.assistant .body, .message .status, .message details, .msg-skills { margin-left: 31px }
 .body { line-height: 1.75; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text }
 .body :first-child { margin-top: 0 }
@@ -149,12 +163,13 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .message:hover .msg-remember, .message:hover .msg-copy, .msg-remember:focus-visible, .msg-copy:focus-visible { opacity: 1 }
 .msg-skills { font: 10px var(--mono); color: var(--muted); margin-top: 5px }
 .message details { font-size: 12px; color: var(--muted); margin-bottom: 7px }
-.message summary { cursor: pointer }
-.trace { padding: 6px 12px; white-space: pre-wrap; font: 11px/1.5 var(--mono); max-height: 150px; overflow: auto }
+.message summary { cursor: pointer; width:fit-content; max-width:100%; border-radius:5px; color:var(--muted); padding:2px 4px }
+.message summary:hover { color:var(--ink); background:var(--soft) }
+.trace { margin:3px 0 8px 7px; border-left:2px solid var(--line); padding:3px 11px; white-space:pre-wrap; font:11px/1.6 var(--mono); max-height:150px; overflow:auto }
 .status { font-size: 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px }
 .status.error { color: var(--red) }
 .compose-dock { flex: none; padding: 9px clamp(22px,4.5vw,80px) 11px }
-.composer-hint { text-align: right; margin: 4px 3px 0; color: var(--faint); font-size: 10px }
+.composer-hint { margin-left:auto; color: var(--faint); font-size: 10px }
 .compose-dock textarea { min-height: 44px }
 .page-scroll { overflow-y: auto; flex: 1; padding: 44px clamp(24px,5vw,80px) }
 .page { max-width: 850px; margin: 0 auto }
@@ -283,7 +298,7 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .header-action { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); font-size: 12px; white-space: nowrap }
 .header-action:hover { color: var(--ink); background: var(--soft) }
 .header-action .icon { width: 14px; height: 14px }
-#folder-scope:not(:empty) { margin: 7px 4px 0; color: var(--muted); font-size: 11px }
+#folder-scope:not(:empty) { color: var(--muted); font-size: 11px }
 .dialog-intro { margin: 0 0 14px; color: var(--muted); font-size: 13px }
 .folder-list { margin: 0; list-style: none; padding: 0 }
 .folder-line { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 11px 0; font-size: 12px }

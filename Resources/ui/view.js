@@ -60,6 +60,11 @@ function threadTime(seconds, now = new Date()) {
 function toolProfiles(profiles) {
   return [...profiles.filter(p => p.available), ...profiles.filter(p => !p.available)];
 }
+function matchingRecipients(agents, profiles, query) {
+  const names = new Map(profiles.map(p=>[p.id,p.name]));
+  const term = query.trim().toLocaleLowerCase();
+  return agents.filter(a => a.enabled && [a.name,a.remit,names.get(a.harnessId)].join(" ").toLocaleLowerCase().includes(term));
+}
 function toolStatus(profile) {
   if (profile.supported === false) return "当前版本不支持此协议";
   return profile.available ? "可用" : "未找到命令";
