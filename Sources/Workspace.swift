@@ -71,6 +71,7 @@ final class Workspace {
             return result
         }
         return [
+            "preferences": try preferences(),
             "projects": try projectsWithFolders(),
             "threads": try db.rows("SELECT id,projectId,title,harnessId,permission,defaultAgentId,updated FROM threads ORDER BY updated DESC, rowid DESC"),
             "tasks": try db.rows("SELECT * FROM tasks ORDER BY rowid DESC"),

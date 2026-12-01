@@ -54,7 +54,9 @@ await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") =
 click('[data-act="agent-toggle"]');
 await until(() => el('[data-act="agent-toggle"]').getAttribute("aria-checked") === "true","重新启用");
 click('[data-act="settings"]');
-if (el(".page-title h1")?.textContent !== "编程工具设置" || !el(".tool-list .tool-row [aria-label]")) throw Error("工具设置标题和行操作");
+if (el(".settings-wrap h1")?.textContent !== "设置" || !el('[data-pref="newTool"]')) throw Error("通用设置入口");
+click('[data-act="settings-section"][data-id="tools"]');
+if (el(".settings-content h2")?.textContent !== "编程工具" || !el(".tool-list .tool-row [aria-label]")) throw Error("工具设置标题和行操作");
 if (!el('nav[aria-label="工作台操作"] [data-act="search"]') || !el('nav[aria-label="工作台管理"] [data-act="settings"]')) throw Error("侧栏分组");
 click('[data-act="harness-new"]');
 fill('[name="name"]', "本地回显");

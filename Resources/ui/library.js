@@ -8,15 +8,9 @@ function renderLibrary() {
   if (page === "memory") { renderMemories(); return; }
   if (page === "usage") { renderUsage(); return; }
   if (page === "agents") { renderAgents(); return; }
+  if (page === "settings") { renderSettings(); return; }
   let title, content;
-  if (page === "settings") {
-    title = pageHeader("编程工具设置", "选择本机的 CLI，并为不同模型保存独立配置。", "harness-new", "添加编程工具");
-    content = `<div class="tool-list">${toolProfiles(data.harnesses).map(h => `<article class="card tool-row">
-      <span class="card-icon ${e(h.adapter)}">${ico(harnessIcon(h.adapter))}</span>
-      <div class="card-text"><h3>${e(h.name)}</h3><p class="mono" title="${e(h.executable)}">${e(h.executable)}${h.model ? " · " + e(h.model) : ""}</p></div>
-      <span class="tool-state"><i class="dot ${h.available ? "" : "off"}"></i>${toolStatus(h)}</span>
-      <button class="secondary" data-act="harness-edit" data-id="${e(h.id)}" aria-label="编辑 ${e(h.name)}" ${h.supported === false ? "disabled" : ""}>编辑</button></article>`).join("")}</div>`;
-  } else if (page === "plugins") {
+  if (page === "plugins") {
     title = pageHeader("插件", "从本地目录导入 Skill 插件包，在对话输入框中调用。", "plugin-import", "导入插件");
     content = data.plugins.map(p => `<article class="card"><div class="card-row">
       <span class="card-icon">${ico("plugin")}</span><div class="card-text"><h3>${e(p.name)}</h3><p>${e(p.detail || p.path)}</p></div>

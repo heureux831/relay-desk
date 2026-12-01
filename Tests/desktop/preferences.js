@@ -1,0 +1,39 @@
+const one = s => document.querySelector(s);
+const click = (action,id) => one(`[data-act="${action}"]${id ? `[data-id="${id}"]` : ""}`).click();
+const until = async (fn,label) => {
+  const end = Date.now()+8000;
+  while (!fn()) {
+    if (Date.now()>end) throw Error(label);
+    await new Promise(resolve=>setTimeout(resolve,20));
+  }
+};
+const set = async (key,value) => {
+  const control = key==="sendKey" ? one(`[data-pref="sendKey"][value="${value}"]`) : one(`[data-pref="${key}"]`);
+  if (control.type==="radio") control.click();
+  else { control.value=value; control.dispatchEvent(new Event("change",{bubbles:true})); }
+  await until(()=>data.preferences[key]===value,"保存设置 "+key);
+};
+const write = text => {
+  const area=one("#prompt"); area.value=text; area.dispatchEvent(new Event("input",{bubbles:true}));
+};
+const enter = metaKey => one("#prompt").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",metaKey,bubbles:true,cancelable:true}));
+const current = threadId, currentTool = harnessId;
+write("核对返回设置前的草稿");
+one("#prompt").dispatchEvent(new KeyboardEvent("keydown",{key:",",metaKey:true,bubbles:true}));
+click("settings-section","general");
+await set("newTool","claude"); await set("sendKey","command");
+click("settings-back");
+await until(()=>one("#prompt")?.value==="核对返回设置前的草稿","从设置返回草稿");
+if (threadId!==current || harnessId!==currentTool) throw Error("已有对话受默认工具影响");
+click("new");
+if (harnessId!=="claude") throw Error("新对话默认工具");
+click("settings");
+const echo = data.harnesses.find(h=>h.name==="本地回显").id;
+await set("newTool",echo);
+click("new"); write("键盘验证\n第二行");
+if (!enter(false) || threadId) throw Error("普通回车应留给换行");
+if (enter(true)) throw Error("⌘ Enter 未触发发送");
+await until(()=>one(".assistant .body")?.textContent.includes("键盘验证") && !one(".send-btn.stop"),"快捷键驱动实际子进程");
+click("settings"); await set("newTool",""); await set("sendKey","enter");
+click("settings-back"); await until(()=>one("#prompt"),"返回会话");
+return "PASS  设置分类、默认编程工具、草稿返回、发送键和实际投递";

@@ -15,6 +15,7 @@ const paths = {
   plugin: '<path d="M9 4H5a1 1 0 0 0-1 1v4c3-1 4 1 4 2s-1 3-4 2v6a1 1 0 0 0 1 1h5c-1-3 1-4 2-4s3 1 2 4h5a1 1 0 0 0 1-1v-5c3 1 4-1 3-3-.5-1-1.5-2-3-1V5a1 1 0 0 0-1-1h-5c1-3-1-4-3-3-1 .5-2 1.5-2 3Z"/>',
   fold: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 5v14"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="M20 12H4m6-6-6 6 6 6"/>',
   chevron: '<path d="m9 5 7 7-7 7"/>',
   down: '<path d="m5 9 7 7 7-7"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
@@ -70,9 +71,17 @@ function option(value, label, selected) {
 const protocol = id => data.adapters.find(adapter => adapter.id === id);
 const modeName = id => data.adapters.flatMap(adapter => adapter.modes).find(mode => mode.id === id)?.name || id;
 const harnessIcon = adapter => adapter === "claude" ? "claude" : "terminal";
-function defaultHarness(profiles, remembered) {
+function defaultHarness(profiles, remembered, configured = "") {
   const supported = profiles.filter(h => h.supported !== false);
-  return supported.find(h => h.id === remembered)?.id || supported.find(h => h.available)?.id || supported[0]?.id || "codex";
+  return supported.find(h => h.id === configured)?.id || supported.find(h => h.id === remembered)?.id ||
+    supported.find(h => h.available)?.id || supported[0]?.id || "codex";
+}
+function needsCommandToSend(mode, text) {
+  return mode === "command" || (mode === "multiline" && /[\r\n]/.test(text));
+}
+function sendsPrompt(event, mode, text) {
+  return event.key === "Enter" && !event.shiftKey && !event.altKey && !event.isComposing && event.keyCode !== 229 &&
+    (event.metaKey || event.ctrlKey || !needsCommandToSend(mode,text));
 }
 const shortTime = seconds => new Date(seconds * 1000).toLocaleTimeString("zh-CN", {hour: "2-digit", minute: "2-digit"});
 const dateTime = seconds => new Date(seconds * 1000).toLocaleString("zh-CN", {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
@@ -200,7 +209,7 @@ function costEstimate(run, adapter, inputRate, outputRate) {
 
 function recipientIssue(agent, harness, home) {
   if (!agent?.enabled) return {message:"接收者已停用。请选择其他 Agent，或重新启用。",action:"agents",label:"管理 Agent"};
-  if (harness?.supported === false || home?.supported === false) return {message:"当前版本不支持所选编程工具的协议。请选择其他编程工具。",action:"settings",label:"编程工具设置"};
-  if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"settings",label:"配置编程工具"};
+  if (harness?.supported === false || home?.supported === false) return {message:"当前版本不支持所选编程工具的协议。请选择其他编程工具。",action:"tool-settings",label:"编程工具设置"};
+  if (!harness?.available) return {message:"未找到 " + (harness?.executable || "CLI") + "。请安装 CLI 或设置可执行文件路径。",action:"tool-settings",label:"配置编程工具"};
   return null;
 }

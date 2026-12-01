@@ -14,12 +14,12 @@ const closedProjects = new Set(readPref("closedProjects", []));
 const drafts = readPref("drafts", {});
 const profile = id => data.harnesses.find(h => h.id === id);
 const projectName = id => data.projects.find(p => p.id === id)?.name || "独立对话";
-const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""));
+const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""), data.preferences?.newTool);
 const draftKey = () => threadId || "draft:" + projectId;
 const stoppingThreads = new Set();
 const deliveryIssue = () => recipientIssue(actualAgent(),profile(actualAgent()?.harnessId),profile(harnessId));
 const busy = () => Boolean(threadId && data.running.includes(threadId));
-const titles = {memory: "记忆", usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "编程工具设置"};
+const titles = {memory: "记忆", usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "设置"};
 const starters = [
   {name: "梳理项目", icon: "map", color: "", prompt: "请梳理这个项目的入口、主要模块和数据流。"},
   {name: "审阅改动", icon: "review", color: "gold", prompt: "请审阅当前工作区的改动，指出可能的回归和遗漏的边界条件。"},
@@ -96,7 +96,7 @@ function renderNav() {
       <div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
     </div><nav class="side-foot" aria-label="工作台管理">${navItem("memory","memory","记忆")}${navItem("agents","user","Agent")}${navItem("usage","usage","用量")}
-    <button class="${page === "settings" ? "active" : ""}" data-act="settings">${ico("settings")}编程工具设置<small class="foot-count">${data.harnesses.filter(h => h.available).length} 可用</small></button></nav>`;
+    ${navItem("settings","settings","设置","⌘ ,")}</nav>`;
   if (sidebar.lastHTML === html) return;
   sidebar.lastHTML = html; sidebar.innerHTML = html;
   $(".sidenav-scroll").scrollTop = scroll;
@@ -108,7 +108,8 @@ function renderHeader() {
   $("#bar").innerHTML = `${collapsed ? iconBtn("collapse","fold","展开侧边栏") : ""}<div class="breadcrumbs">
     ${ico(page === "chat" && projectId ? "folder" : "chat")}<span>${e(section)}</span><span class="slash">/</span>
     <strong class="truncate">${e(title)}</strong></div>
-    ${page === "chat" && projectId ? `<button class="header-action" data-act="project-folders" data-id="${e(projectId)}">${ico("folder")}${data.projects.find(p => p.id === projectId)?.folders.length || 1} 个文件夹</button>` : ""}`;
+    ${page === "chat" && projectId ? `<button class="header-action" data-act="project-folders" data-id="${e(projectId)}">${ico("folder")}${data.projects.find(p => p.id === projectId)?.folders.length || 1} 个文件夹</button>` : ""}
+    ${page === "settings" ? `<button class="header-action" data-act="settings-back">${ico("back")}返回${e(titles[settingsReturn] || "对话")}</button>` : ""}`;
 }
 async function refresh() {
   const revision = ++refreshVersion;
@@ -166,7 +167,7 @@ function renderChat(incoming = new Set()) {
       ${composer()}<div class="quick-start" aria-label="常用指令">${starters.map((s,i) => `<button class="starter" data-act="starter" data-id="${i}" title="${e(s.prompt)}"><span class="mini-tile ${s.color}">${ico(s.icon)}</span>${s.name}${ico("corner","trailing")}</button>`).join("")}</div></section></div>`;
   } else {
     $("#surface").innerHTML = `<div class="thread-scroll"><div class="messages" id="messages"></div></div><div class="compose-dock"><button class="jump-latest secondary" data-act="latest" hidden>回到最新 ↓</button><div class="compose-inner">
-      ${composer()}<div class="composer-hint">Enter 发送 · Shift + Enter 换行</div></div></div>`;
+      ${composer()}<div class="composer-hint"></div></div></div>`;
     $(".thread-scroll").addEventListener("scroll", updateJump, {passive:true});
     renderMessages(true, null, incoming);
   }
@@ -228,6 +229,16 @@ function renderMessages(forceScroll = false, only = null, incoming = new Set()) 
 function adjustInput() {
   const area = $("#prompt");
   if (area) { area.style.height = "auto"; area.style.height = Math.min(175,area.scrollHeight + 1) + "px"; }
+  updateSendHint();
+}
+function updateSendHint() {
+  const area = $("#prompt");
+  if (!area) return;
+  const modified = needsCommandToSend(data.preferences?.sendKey,area.value);
+  const shortcut = modified ? "⌘ Enter" : "Enter";
+  const hint = $(".composer-hint"), button = $('.send-btn[data-act="send"]');
+  if (hint) hint.textContent = `${shortcut} 发送 · ${modified ? "Enter" : "Shift + Enter"} 换行`;
+  if (button) button.title = `发送 (${shortcut})`;
 }
 function updateComposer() {
   if (!$("#composer-bar")) return;
@@ -256,6 +267,7 @@ function updateComposer() {
   if (bar.lastHTML !== html) { bar.innerHTML = html; bar.lastHTML = html; }
   const sendButton = bar.querySelector('[data-act="send"]');
   if (sendButton) sendButton.disabled = sending || !!issue || !$("#prompt").value.trim();
+  updateSendHint();
 }
 async function send() {
   const input = $("#prompt"), text = input?.value.trim();
@@ -339,7 +351,7 @@ function pick(type, anchor) {
   if (type === "choose-harness") pop(type, anchor, data.harnesses.map(p => menuItem("use-harness",p.id,harnessIcon(p.adapter),p.name,
     p.available ? p.model || protocol(p.adapter).name : toolStatus(p),"base:" + p.id === defaultAgentId)).join("") +
     data.agents.filter(a => !a.builtin && a.enabled).map(a => menuItem("use-agent",a.id,"user",a.name,profile(a.harnessId).name + " · " + a.remit,a.id === defaultAgentId)).join("") + '<hr class="menu-divider">' +
-    menuItem("settings","","settings","配置编程工具"));
+    menuItem("tool-settings","","settings","配置编程工具"));
   if (type === "choose-perm") {
     pop(type, anchor, protocol(h.adapter).modes.map(mode => menuItem("use-perm",mode.id,"shield",mode.name,mode.detail,permission === mode.id)).join(""));
   }
@@ -426,7 +438,14 @@ async function act(action, id, element) {
       setPref("closedProjects", [...closedProjects]); renderNav(); break;
     case "thread": await openThread(id); break;
     case "collapse": collapsed = !collapsed; setPref("collapsed", collapsed); renderNav(); renderHeader(); break;
-    case "memory": case "usage": case "agents": case "tasks": case "plugins": case "settings": changePage(action); break;
+    case "settings": case "tool-settings": openSettings(action === "tool-settings" ? "tools" : settingsSection); break;
+    case "settings-section": selectSettingsSection(id); break;
+    case "settings-back":
+      if (settingsReturn !== "chat") changePage(settingsReturn);
+      else if (threadId) await openThread(threadId);
+      else startDraft(projectId);
+      break;
+    case "memory": case "usage": case "agents": case "tasks": case "plugins": changePage(action); break;
     case "search": searchDialog(); break;
     case "memory-preview": case "memory-use": case "memory-new": case "memory-edit": case "memory-from-message": case "memory-filter":
     case "memory-toggle": case "memory-delete": case "memory-confirm-delete": await memoryAction(action,id); break;
@@ -517,6 +536,7 @@ document.addEventListener("submit", event => {
   if (event.target.matches("[data-kind]")) void submitForm(event.target).catch(report);
 });
 document.addEventListener("change", event => {
+  if (event.target.dataset.pref) { void savePreference(event.target).catch(report); return; }
   if (event.target.closest('[data-kind="agent"]') && ["harnessId","permission"].includes(event.target.name)) { updateAgentFields(event.target.name === "harnessId"); return; }
   if (event.target.name === "adapter") updateHarnessFields();
   if (event.target.closest('[data-kind="task"]') && ["harnessId","cadence"].includes(event.target.name)) updateTaskFields();
@@ -535,7 +555,7 @@ document.addEventListener("keydown", event => {
     items[next]?.focus({preventScroll:true}); items[next]?.scrollIntoView({block:"nearest"}); event.preventDefault(); return;
   }
   if (combo && event.key === "Enter" && !event.shiftKey) { event.preventDefault(); return; }
-  if (event.target.id === "prompt" && event.key === "Enter" && !event.shiftKey) {
+  if (event.target.id === "prompt" && sendsPrompt(event,data.preferences?.sendKey,event.target.value)) {
     event.preventDefault();
     if (!inlineTrigger(event.target.value,event.target.selectionStart)) void send().catch(report);
   }

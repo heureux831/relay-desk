@@ -70,11 +70,30 @@ test("估算使用用户单价，区分缓存口径、真实零和缺字段", ()
 
 test("接收者停用、协议不支持、命令缺失和已就绪分别指向正确入口", () => {
   assert.equal(page.recipientIssue({enabled:false},{available:true}).action,"agents");
-  assert.equal(page.recipientIssue({enabled:true},{available:false,executable:"missing"}).action,"settings");
+  assert.equal(page.recipientIssue({enabled:true},{available:false,executable:"missing"}).action,"tool-settings");
   const unsupported = {available:false,supported:false,executable:"/bin/cat"};
   assert.match(page.recipientIssue({enabled:true},unsupported).message,/不支持.*协议/);
   assert.match(page.recipientIssue({enabled:true},{available:true},unsupported).message,/不支持.*协议/);
   assert.equal(page.recipientIssue({enabled:true},{available:true}),null);
+});
+
+test("固定的新对话工具优先于最近选择，无效配置回退到最近工具", () => {
+  const list = [{id:"local",available:true},{id:"second",available:false},{id:"old",supported:false}];
+  assert.equal(page.defaultHarness(list,"local","second"),"second");
+  assert.equal(page.defaultHarness(list,"local","old"),"local");
+  assert.equal(page.defaultHarness(list,"local","removed"),"local");
+});
+test("三种发送键区分多行、换行键和输入法组合", () => {
+  const key = {key:"Enter"};
+  assert.ok(page.sendsPrompt(key,"enter","一\n二"));
+  assert.ok(page.sendsPrompt(key,"multiline","单行"));
+  assert.ok(!page.sendsPrompt(key,"multiline","一\r\n二"));
+  assert.ok(!page.sendsPrompt(key,"command","单行"));
+  for (const mode of ["enter","multiline","command"]) {
+    assert.ok(page.sendsPrompt({...key,metaKey:true},mode,"一\n二"));
+    for (const modifier of [{shiftKey:true},{altKey:true},{isComposing:true},{keyCode:229}])
+      assert.ok(!page.sendsPrompt({...key,metaKey:true,...modifier},mode,"输入"));
+  }
 });
 
 test("发送回执保留后写的草稿和新选项，已消费的单轮配置复位", () => {

@@ -106,6 +106,7 @@ final class Database {
                   tools TEXT, approval TEXT NOT NULL DEFAULT 'direct', builtin INTEGER NOT NULL DEFAULT 0,
                   enabled INTEGER NOT NULL DEFAULT 1)
                 """)
+            try execute("CREATE TABLE IF NOT EXISTS preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             if try !rows("PRAGMA table_info(threads)").contains(where: { $0.string("name") == "defaultAgentId" }) {
                 try execute("ALTER TABLE threads ADD COLUMN defaultAgentId TEXT REFERENCES agents(id)")
             }

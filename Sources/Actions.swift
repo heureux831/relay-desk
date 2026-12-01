@@ -20,6 +20,7 @@ extension Workspace {
     func perform(_ action: String, input: Record) throws -> Any {
         switch action {
         case "state": return try state()
+        case "preference.set": try setPreference(input)
         case "project.primary": try changeProjectFolder(input,makePrimary:true)
         case "project.detach": try changeProjectFolder(input,makePrimary:false)
         case "thread": return try webRowIDs(thread(input.string("id")),list:"messages",key:"id")
