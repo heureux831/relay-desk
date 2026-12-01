@@ -96,6 +96,13 @@ final class Database {
             for column in ["agentId","agentName","agentSnapshot","harnessId"] where !messageColumns.contains(column) {
                 try execute("ALTER TABLE messages ADD COLUMN \(column) TEXT")
             }
+            try execute("""
+                CREATE TABLE IF NOT EXISTS runs(
+                  messageId INTEGER PRIMARY KEY REFERENCES messages(id), started REAL NOT NULL, elapsed REAL,
+                  inputTokens INTEGER, outputTokens INTEGER, cacheRead INTEGER, cacheWrite INTEGER, reportedUSD REAL)
+                """)
+            try execute("CREATE INDEX IF NOT EXISTS run_start ON runs(started DESC,messageId DESC)")
+            try execute("INSERT OR IGNORE INTO runs(messageId,started) SELECT id,created FROM messages WHERE role='assistant'")
         }
     }
 

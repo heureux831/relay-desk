@@ -24,6 +24,9 @@ for kind in CommandLine.arguments.dropFirst(2) {
             FileHandle.standardError.write(Data("FAIL \(kind) turn \(turn), exit \(String(describing: status))\n\(error.suffix(2200))\n".utf8))
             exit(1)
         }
+        guard run.transcript.meter.values["inputTokens"] != nil, run.transcript.meter.values["outputTokens"] != nil else {
+            throw DeskError("\(kind) 没有记录本机模型服务返回的用量")
+        }
         if turn == 2 { precondition(run.transcript.session == session) }
         session = run.transcript.session
     }

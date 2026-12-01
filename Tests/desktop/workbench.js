@@ -12,13 +12,32 @@ const wait = async (check, label) => {
 const fill = (field, value) => { field.value = value; field.dispatchEvent(new Event("input",{bubbles:true})); };
 const send = text => { fill(el("#prompt"),text); action("send").click(); };
 const done = (index, marker) => wait(() => cards()[index]?.innerText.includes(marker) && !cards()[index].querySelector(".status"),marker);
+async function verifyUsage() {
+  action("usage").click();
+  await wait(() => document.querySelectorAll(".run-row").length === 3,"恰好三次启动");
+  const choose = (field,text) => {
+    const select = el('#usage-filters [name="'+field+'"]');
+    select.value = [...select.options].find(o => o.textContent.includes(text)).value;
+    select.dispatchEvent(new Event("change",{bubbles:true}));
+  };
+  choose("projectId","测试项目"); choose("agentId","后端开发"); choose("harnessId","Claude"); choose("threadId","验收项目");
+  await wait(() => document.querySelectorAll(".run-row").length === 1,"按执行者和项目筛选");
+  action("usage-detail").click();
+  await wait(() => el(".run-details"),"用量下钻");
+  const dd = name => [...el(".run-details").querySelectorAll("dt")].find(t=>t.textContent===name).nextElementSibling.textContent;
+  if (!/^\d[\d,]* \/ \d[\d,]*$/.test(dd("输入 / 输出 Token")) || dd("执行者")!=="后端开发" || dd("工具")!=="Read" || dd("耗时")==="未知")
+    throw Error("运行指标或配置快照不完整 " + el(".run-details").innerText);
+  action("usage-thread").click();
+  await wait(() => cards().length === 3,"用量详情回到消息");
+}
 if (phase === "restore") {
   action("thread").click();
   await done(2,"RELAY_FIXTURE_OK");
   if (!cards()[1].innerText.includes("后端开发")) throw Error("重启后回复执行者丢失");
   action("agents").click();
   if (!el('[data-act="agent-edit"]')) throw Error("重启后岗位丢失");
-  return "PASS  第二个 WKWebView 进程恢复角色及项目会话";
+  await verifyUsage();
+  return "PASS  第二个 WKWebView 进程恢复角色、会话、权限快照与用量";
 }
 action("project-chat").click();
 action("choose-harness").click();
@@ -51,4 +70,5 @@ if (!cards()[1].querySelector("summary")?.textContent.includes("后端开发")) 
 if (el("#recipient").textContent) throw Error("接收者没有复位");
 send("下一轮交给默认 Agent"); await done(2,"RELAY_FIXTURE_OK");
 if (cards()[2].querySelector("strong").textContent !== "Codex") throw Error("实际路由未恢复");
-return "PASS  原生窗口 · Codex 项目对话、Claude 任命、@、每轮拒绝和放行、工具范围、回到默认";
+await verifyUsage();
+return "PASS  原生窗口及用量下钻 · Codex 项目对话、Claude 任命、@、每轮拒绝和放行、工具范围、回到默认";

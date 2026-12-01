@@ -3,6 +3,7 @@ import Foundation
 
 private final class ActiveTurn {
     let run: AgentRun
+    let started = ProcessInfo.processInfo.systemUptime
     let messageId: Int64
     let sessionKey: String
     var update: DispatchWorkItem?
@@ -221,6 +222,7 @@ final class Workspace {
                           route.agent.string("id"),route.agent.string("name"),route.snapshot,profile.string("id")])
             }
             let message = try db.first("SELECT last_insert_rowid() AS id")["id"] as! Int64
+            try db.execute("INSERT INTO runs(messageId,started) VALUES(?,?)",[message,now])
             if let task {
                 try db.execute("UPDATE tasks SET lastThreadId=?,lastError='' WHERE id=?", [id, task.string("id")])
                 if let nextAt { try db.execute("UPDATE tasks SET nextAt=? WHERE id=?", [nextAt, task.string("id")]) }
@@ -248,6 +250,7 @@ final class Workspace {
                 do {
                     try self.db.execute("UPDATE messages SET body=?,activity=? WHERE id=?",
                                         [output.text, try encoded(output.activity), turn.messageId])
+                    try self.saveMetrics(output.meter.values,id:turn.messageId)
                     turn.lastCheckpoint = timestamp()
                 } catch { self.notify?("notice", ["message": error.localizedDescription]) }
             }
@@ -283,6 +286,8 @@ final class Workspace {
                                [out.text, try encoded(out.activity), status, message, turn.messageId])
                 try db.execute("UPDATE threads SET updated=?,sessionId=?,sessionKey=? WHERE id=?",
                                [timestamp(), status == "done" ? out.session : "", status == "done" ? turn.sessionKey : "", id])
+                try saveMetrics(out.meter.values,id:turn.messageId)
+                try db.execute("UPDATE runs SET elapsed=? WHERE messageId=?",[max(0,ProcessInfo.processInfo.systemUptime-turn.started),turn.messageId])
                 try db.execute("UPDATE tasks SET lastError=? WHERE lastThreadId=?", [message, id])
             }
         } catch { notify?("notice", ["message": error.localizedDescription]) }

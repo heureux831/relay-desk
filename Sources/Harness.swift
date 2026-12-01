@@ -160,6 +160,7 @@ struct RunTranscript {
         if partial.isEmpty { return committed }
         return committed.isEmpty ? partial : committed + "\n\n" + partial
     }
+    var meter = RunMeter()
     var activity: [String] = []
     var session = ""
     var failure = ""
@@ -183,6 +184,7 @@ struct RunTranscript {
             if !line.isEmpty { diagnostic = String(line.suffix(1500)) }
             return
         }
+        meter.consume(adapter:adapter,event:event)
         switch adapter {
         case "codex": codex(event)
         case "claude": claude(event)

@@ -5,6 +5,8 @@ extension Workspace {
         switch action {
         case "state": return try state()
         case "thread": return try thread(input.string("id"))
+        case "usage": return try usage(input)
+        case "usage.run": return try runDetail(input)
         case "search": return try search(input.string("query"))
         case "skills": return try skills(project: input.string("projectId")).map(\.record)
         case "send": return try submitTurn(input)

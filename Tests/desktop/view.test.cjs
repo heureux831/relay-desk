@@ -51,3 +51,12 @@ test("@ 和 / 只在当前光标处识别，邮件和路径保留原文", () => 
   assert.equal(page.inlineTrigger("src/path",8),null);
   assert.equal(page.inlineTrigger("/code",5)?.kind,"/");
 });
+
+test("估算使用用户单价，区分缓存口径、真实零和缺字段", () => {
+  const r = {inputTokens:100,outputTokens:50,cacheRead:20,cacheWrite:10};
+  assert.equal(page.costEstimate(r,"claude",1,2),230/1e6);
+  assert.equal(page.costEstimate(r,"codex",1,2),200/1e6);
+  assert.equal(page.costEstimate(r,"codex","",2),null);
+  assert.equal(page.costEstimate({...r,cacheRead:null},"claude",1,0),null);
+  assert.equal(page.costEstimate(r,"codex",0,0),0);
+});

@@ -6,6 +6,7 @@ const e = value => String(value ?? "").replace(/[&<>"']/g, ch => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 })[ch]);
 const paths = {
+  usage: '<path d="M4 3v17h17M8 16v-4m5 4V7m5 9v-6"/>',
   new: '<path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l1-4 8-8 3 3-8 8z"/>',
   search: '<circle cx="10" cy="10" r="6.6"/><path d="m15 15 5.5 5.5"/>',
   clock: '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v3l2 1"/>',
@@ -136,4 +137,16 @@ function firstAppearance(seen, key, incoming, reducedMotion) {
 function inlineTrigger(text, caret) {
   const match = /(?:^|[\s，。！？、])([@/])([^\s@/，。！？、]*)$/.exec(text.slice(0,caret));
   return match ? {kind:match[1],query:match[2],start:caret-match[2].length-1} : null;
+}
+
+function costEstimate(run, adapter, inputRate, outputRate) {
+  if (inputRate === "" || outputRate === "" || run.inputTokens == null || run.outputTokens == null) return null;
+  const rates = [Number(inputRate),Number(outputRate)];
+  if (rates.some(n => !Number.isFinite(n) || n < 0)) return null;
+  let inputs = run.inputTokens;
+  if (["claude","opencode"].includes(adapter)) {
+    if (run.cacheRead == null || run.cacheWrite == null) return null;
+    inputs += run.cacheRead + run.cacheWrite;
+  } else if (!["codex","gemini","copilot"].includes(adapter)) return null;
+  return (inputs*rates[0] + run.outputTokens*rates[1])/1e6;
 }

@@ -11,17 +11,18 @@ suite() {
 database=Sources/Database.swift
 suite storage "$database"
 suite skills "$database" Sources/Skills.swift
-suite adapters "$database" Sources/Harness.swift
-core=("$database" Sources/Harness.swift Sources/Skills.swift Sources/Workspace.swift Sources/Agents.swift)
+suite adapters "$database" Sources/Harness.swift Sources/Metering.swift
+core=("$database" Sources/Harness.swift Sources/Metering.swift Sources/Skills.swift Sources/Workspace.swift Sources/Agents.swift Sources/Usage.swift)
 suite core "${core[@]}"
 suite agents "${core[@]}"
+suite usage "${core[@]}"
 suite automation "${core[@]}" Sources/Automation.swift
 node --test Tests/desktop/view.test.cjs
 if [[ "${1:-}" == "--installed" || "${1:-}" == "--desktop" ]]; then
   xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "${core[@]}" Sources/Automation.swift Sources/Actions.swift Sources/Desktop.swift Tests/desktop/main.swift -o build/desktop-tests
 fi
 if [[ "${1:-}" == "--installed" ]]; then
-  xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "$database" Sources/Harness.swift Tests/installed/main.swift -o build/installed-tests
+  xcrun swiftc -swift-version 5 -module-cache-path build/ModuleCache "$database" Sources/Harness.swift Sources/Metering.swift Tests/installed/main.swift -o build/installed-tests
   python3 Tests/installed/local_provider.py build/installed-tests build/desktop-tests "$PWD"
 fi
 if [[ "${1:-}" == "--desktop" ]]; then

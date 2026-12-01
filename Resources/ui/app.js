@@ -16,7 +16,7 @@ const projectName = id => data.projects.find(p => p.id === id)?.name || "独立�
 const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""));
 const draftKey = () => threadId || "draft:" + projectId;
 const busy = () => Boolean(threadId && data.running.includes(threadId));
-const titles = {agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};
+const titles = {usage: "用量", agents: "Agent", tasks: "自动任务", plugins: "插件", settings: "Harness 设置"};
 const starters = [
   {name: "梳理项目", icon: "map", color: "", prompt: "请梳理这个项目的入口、主要模块和数据流。"},
   {name: "审阅改动", icon: "review", color: "gold", prompt: "请审阅当前工作区的改动，指出可能的回归和遗漏的边界条件。"},
@@ -70,7 +70,7 @@ function renderNav() {
   const sidebar = $("#sidebar"), focus = sidebar.contains(document.activeElement) ? document.activeElement.dataset : null;
   const html = `<div class="brand-row">${mark("small")}<span class="wordmark">Relay Desk</span>${iconBtn("collapse","fold","收起侧边栏","push")}</div>
     <button class="new-chat" data-act="new">${ico("new")}<span>新建对话</span><kbd>⌘ N</kbd></button>
-    <nav class="nav">${navItem("search","search","搜索对话","⌘ K")}${navItem("agents","user","Agent")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}</nav>
+    <nav class="nav">${navItem("search","search","搜索对话","⌘ K")}${navItem("agents","user","Agent")}${navItem("tasks","clock","自动任务")}${navItem("plugins","plugin","插件")}${navItem("usage","usage","用量")}</nav>
     <div class="sidenav-scroll"><div class="section-title">独立对话${iconBtn("new","plus","新建独立对话")}</div>
       ${solo.map(threadRow).join("") || '<div class="side-empty">还没有独立对话</div>'}
       <div class="section-title">项目${iconBtn("project-add","plus","添加项目")}</div>${groups || `<button class="open-project" data-act="project-add">${ico("folder")}打开项目文件夹</button>`}
@@ -376,7 +376,7 @@ async function act(action, id, element) {
       setPref("closedProjects", [...closedProjects]); renderNav(); break;
     case "thread": await openThread(id); break;
     case "collapse": collapsed = !collapsed; setPref("collapsed", collapsed); renderNav(); renderHeader(); break;
-    case "agents": case "tasks": case "plugins": case "settings": changePage(action); break;
+    case "usage": case "agents": case "tasks": case "plugins": case "settings": changePage(action); break;
     case "search": searchDialog(); break;
     case "close": closeModal(); break;
     case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;

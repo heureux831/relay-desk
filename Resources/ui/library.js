@@ -5,6 +5,7 @@ function pageHeader(title, detail, action, label) {
     <button class="primary push" data-act="${action}">${ico("plus")}${e(label)}</button></div>`;
 }
 function renderLibrary() {
+  if (page === "usage") { renderUsage(); return; }
   if (page === "agents") { renderAgents(); return; }
   let title, content;
   if (page === "settings") {
@@ -107,6 +108,14 @@ async function submitForm(form) {
 }
 async function libraryAction(action, id) {
   switch (action) {
+    case "usage-detail": await showRun(Number(id)); break;
+    case "usage-page": usageOffset = Math.max(0,usageOffset + Number(id)); await loadUsage(); break;
+    case "usage-thread": {
+      const message = $("#overlay [data-message-id]")?.dataset.messageId;
+      await openThread(id);
+      if (threadId === id) $(`[data-message="${message}"]`)?.scrollIntoView({block:"center"});
+      break;
+    }
     case "agent-new": showAppointment(); break;
     case "agent-edit": showAgentForm(data.agents.find(a => a.id === id)); break;
     case "agent-toggle": await call("agent.toggle",{id,enabled:!data.agents.find(a => a.id === id).enabled}); await refresh(); break;
