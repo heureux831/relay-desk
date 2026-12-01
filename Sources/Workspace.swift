@@ -120,6 +120,19 @@ final class Workspace {
         catalog.discover(project: try projectFolder(project), plugins: try db.rows("SELECT * FROM plugins ORDER BY rowid"))
     }
 
+    func attachedSkills(_ input: Record, project: String) throws -> [AttachedSkill] {
+        guard let raw = input["skills"] else { return [] }
+        guard let ids = raw as? [String] else { throw DeskError("选中的技能列表无效。") }
+        guard !ids.isEmpty else { return [] }
+        let available = try skills(project:project)
+        return try ids.map { id in
+            guard let skill = available.first(where: { $0.url.path == id }) else {
+                throw DeskError("选中的 Skill 已移动或停用，请重新选择。")
+            }
+            return try AttachedSkill(skill)
+        }
+    }
+
     func saveHarness(_ input: Record) throws {
         let name = try input.required("name", "请填写编程工具名称。")
         let command = try input.required("executable", "请填写可执行命令。")
@@ -166,23 +179,17 @@ final class Workspace {
         let paths = try turnFolders(project, route:route)
         let memories = try turnMemories(input,project:project,thread:old.string("id"))
         let memoryKey = try memories.fingerprint()
+        let selected = try attachedSkills(input,project:project)
+        let skillKeys = selected.map(\.digest)
         if consent != nil || route.agent.string("approval") == "confirm" {
-            guard consent == (try consentScope(route,previous:old,folders:paths,memoryKey:memoryKey)) else {
+            guard consent == (try consentScope(route,previous:old,folders:paths,memoryKey:memoryKey,skillKeys:skillKeys)) else {
                 throw DeskError("需要重新确认本轮配置，CLI 尚未启动。")
             }
         }
         let folder = paths.first.map { URL(fileURLWithPath:$0,isDirectory:true) } ?? root.appendingPathComponent("workspaces/\(id)", isDirectory: true)
         if project.isEmpty { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         let profile = route.profile, permission = route.mode
-        let requested = input["skills"] as? [String] ?? []
-        let available = requested.isEmpty ? [] : try skills(project: project)
-        let selected = try requested.map { key -> Skill in
-            guard let skill = available.first(where: { $0.url.path == key }) else {
-                throw DeskError("选中的 Skill 已移动或停用，请重新选择。")
-            }
-            return skill
-        }
-        let key = try encoded([route.snapshot, try encoded(paths), memoryKey] + requested)
+        let key = try encoded([route.snapshot, try encoded(paths), memoryKey] + skillKeys)
         let session = old.string("sessionKey") == key ? old.string("sessionId") : ""
         let plan = try LaunchPlan(profile: profile, permission: permission, session: session, tools:route.tools, role:route.role, additionalFolders:Array(paths.dropFirst()))
         var prompt = !fresh && session.isEmpty ? try replay(threadId: id) : ""
@@ -191,7 +198,7 @@ final class Workspace {
             prompt += "Project folders (primary first), within the current tool permissions:\n" + (try encoded(paths)) + "\n\n"
         }
         prompt += try memories.prompt()
-        for skill in selected { prompt += try skill.instructions() + "\n\n" }
+        for skill in selected { prompt += skill.instructions + "\n\n" }
         prompt += prompt.isEmpty ? text : "Current user request:\n" + text
         let now = timestamp()
         let names = try encoded(selected.map(\.name))

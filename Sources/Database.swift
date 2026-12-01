@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SQLite3
 
@@ -25,6 +26,10 @@ extension Dictionary where Key == String, Value == Any {
 
 func encoded(_ object: Any) throws -> String {
     String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+}
+
+func contentDigest(_ text: String) -> String {
+    SHA256.hash(data:Data(text.utf8)).map { String(format:"%02x",$0) }.joined()
 }
 
 func strings(_ json: String) -> [String] {

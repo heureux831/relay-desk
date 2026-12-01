@@ -275,6 +275,7 @@ function resetOptions(list) {
 function confirmTurn(ticket) {
   modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
     <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p>${(ticket.folders || []).slice(1).map(path => `<p>附加目录 · ${e(path)}</p>`).join("")}<p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
+    ${ticket.skills?.length ? `<p>本轮技能 · ${ticket.skills.map(e).join("、")}</p>` : ""}
     ${ticket.memories?.length ? `<details class="approval-memory"><summary>本轮记忆 · ${ticket.memories.length} 条</summary>${ticket.memories.map(memoryNote).join("")}</details>` : ""}
     <div class="form-actions"><button class="secondary" data-act="close" autofocus>拒绝</button><button class="primary" data-act="approve-once">允许本轮</button></div>`);
   return new Promise(resolve => { consentAnswer = resolve; });

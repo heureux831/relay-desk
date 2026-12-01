@@ -23,3 +23,17 @@ precondition(discovered.count == 1 && discovered[0].source == "Example pack")
 let off: Record = ["path": pack.path, "enabled": false]
 precondition(catalog.discover(project: nil, plugins: [off]).isEmpty)
 print("PASS  integration · 本地插件目录、启停和重复路径")
+
+let invalid = pack.appendingPathComponent("skills/invalid/SKILL.md",isDirectory:true)
+try files.createDirectory(at:invalid,withIntermediateDirectories:true)
+precondition(catalog.pluginSkills(at:pack,name:"test").count == 1)
+let full = String(repeating:"测",count:43_690) + "ab"
+precondition(full.utf8.count == 131_072)
+try full.write(to:skill.url,atomically:true,encoding:.utf8)
+let accepted = try skill.instructions()
+precondition(accepted.hasSuffix(full))
+try (full + "c").write(to:skill.url,atomically:true,encoding:.utf8)
+precondition((try? skill.instructions()) == nil)
+try Data([0xff]).write(to:skill.url)
+precondition((try? skill.instructions()) == nil)
+print("PASS  技能普通文件、无效编码与 128 KiB 字节边界")

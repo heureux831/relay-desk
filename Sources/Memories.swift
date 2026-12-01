@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 struct TurnMemories {
@@ -20,7 +19,7 @@ struct TurnMemories {
 
     func fingerprint() throws -> String {
         let material = try encoded(entries.map { [$0.string("id"),$0.string("scope"),$0.string("body")] })
-        return SHA256.hash(data:Data(material.utf8)).map { String(format:"%02x",$0) }.joined()
+        return contentDigest(material)
     }
 
     func prompt() throws -> String {

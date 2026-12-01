@@ -139,6 +139,23 @@ func exercise(_ base: URL, resources: URL) throws {
     func ticket() throws -> String { try (desk.submitTurn(order) as! Record).string("approvalId") }
     func refused(_ f: () throws -> Any) -> Bool { do { _ = try f(); return false } catch { return true } }
     let before = try desk.db.rows("SELECT id FROM messages WHERE threadId=?",[primary]).count
+    let skillOrder: Record = ["text":"根据项目说明检查用词","defaultAgentId":"base:codex","recipientId":agent,
+                             "projectId":pid,"skills":[ownSkill.url.path]]
+    let skillTicket = try desk.submitTurn(skillOrder) as! Record
+    let revisionA = try String(contentsOf:ownSkill.url,encoding:.utf8)
+    try (revisionA + "\n版本 B").write(to:ownSkill.url,atomically:true,encoding:.utf8)
+    try check(refused { try desk.resolveConsent(["id":skillTicket.string("approvalId"),"allow":true]) },"等待确认时更改技能正文需重新确认")
+    let revisedTicket = try desk.submitTurn(skillOrder) as! Record
+    try check((revisedTicket["skills"] as? [String]) == [ownSkill.name],"确认单展示已选技能")
+    let approvedThread = try desk.resolveConsent(["id":revisedTicket.string("approvalId"),"allow":true]) as! String
+    _ = try wait(approvedThread)
+    try check(try lastCall().string("prompt").contains("版本 B"),"重新确认后的技能正文")
+    let skillThread = try desk.send(["projectId":pid,"text":"读取说明","harnessId":"codex","skills":[ownSkill.url.path]])
+    _ = try wait(skillThread)
+    try (revisionA + "\n版本 C").write(to:ownSkill.url,atomically:true,encoding:.utf8)
+    try desk.send(["threadId":skillThread,"text":"继续","skills":[ownSkill.url.path]]); _ = try wait(skillThread)
+    let freshSkill = try lastCall()
+    try check(!(freshSkill["args"] as! [String]).contains("resume") && freshSkill.string("prompt").contains("版本 C"),"同路径的新正文隔离原生会话")
     let denied = try ticket()
     _ = try desk.resolveConsent(["id":denied,"allow":false])
     try check(try desk.db.rows("SELECT id FROM messages WHERE threadId=?",[primary]).count == before,"拒绝不启动")

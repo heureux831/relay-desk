@@ -8,9 +8,31 @@ struct Skill {
     var record: Record { ["id": url.path, "name": name, "detail": detail, "source": source] }
 
     func instructions() throws -> String {
-        let body = try String(contentsOf: url, encoding: .utf8)
-        guard body.utf8.count <= 131_072 else { throw DeskError("Skill \(name) 超过 128 KB，无法附加到本次请求。") }
+        guard (try url.resourceValues(forKeys:[.isRegularFileKey])).isRegularFile == true else {
+            throw DeskError("找不到技能文件 \(name)。")
+        }
+        let file = try FileHandle(forReadingFrom:url)
+        defer { try? file.close() }
+        let limit = 131_072
+        var bytes = Data()
+        while bytes.count <= limit, let chunk = try file.read(upToCount:limit + 1 - bytes.count), !chunk.isEmpty {
+            bytes.append(chunk)
+        }
+        guard bytes.count <= limit else { throw DeskError("Skill \(name) 超过 128 KiB，无法附加到本次请求。") }
+        guard let body = String(data:bytes,encoding:.utf8) else { throw DeskError("Skill \(name) 需要 UTF-8 编码。") }
         return "Skill: \(name)\nDirectory: \(url.deletingLastPathComponent().path)\n\(body)"
+    }
+}
+
+struct AttachedSkill {
+    let name: String
+    let instructions: String
+    let digest: String
+
+    init(_ skill: Skill) throws {
+        name = skill.name
+        instructions = try skill.instructions()
+        digest = contentDigest(instructions)
     }
 }
 
@@ -23,7 +45,8 @@ struct SkillCatalog {
         let directories = [folder] + children.sorted { $0.lastPathComponent < $1.lastPathComponent }
         return directories.compactMap { directory in
             let url = directory.appendingPathComponent("SKILL.md")
-            guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+            guard (try? url.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile) == true,
+                  let file = try? FileHandle(forReadingFrom: url) else { return nil }
             defer { try? file.close() }
             let head = String(decoding: (try? file.read(upToCount: 8192)) ?? Data(), as: UTF8.self)
             let lines = head.components(separatedBy: .newlines)
