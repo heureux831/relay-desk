@@ -13,7 +13,12 @@ let buckets: Record = ["input":7,"output":3,"cache":["read":2,"write":0]]
 step("a",buckets); step("a",buckets); step("b",["input":9,"output":2])
 try verify(steps.values == ["inputTokens":16,"outputTokens":5,"reportedUSD":0.25],"步骤去重与缺失指标")
 var meter = RunMeter()
+let copilotSummary: Record = ["type":"result","usage":["premiumRequests":0,"totalApiDurationMs":2,
+                                                       "sessionDurationMs":96,"codeChanges":["linesAdded":0]] as Record]
+meter.consume(adapter:"copilot",event:copilotSummary)
+try verify(meter.values.isEmpty,"Copilot 自带模型端点的运行摘要可以省略 Token 和金额")
 meter.consume(adapter:"copilot",event:["type":"assistant.usage","id":"1","data":["cost":5,"inputTokens":10,"cacheWriteTokens":0]])
+meter.consume(adapter:"copilot",event:copilotSummary)
 try verify(meter.values["reportedUSD"] == nil && meter.values["inputTokens"] == 10,"Copilot 的乘数不是美元")
 var claude = RunMeter()
 claude.consume(adapter:"claude",event:["type":"result","usage":["input_tokens":true,"output_tokens":-1,"cache_read_input_tokens":2],"total_cost_usd":0.01] as Record)

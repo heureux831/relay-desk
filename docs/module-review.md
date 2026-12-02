@@ -30,5 +30,6 @@
 - 本地 `./test.sh --desktop` 在 macOS 26.1、Apple Silicon 上运行，覆盖 Swift 单元测试、SQLite、CLI 子进程、JavaScript 和真实 WKWebView 窗口，以及从源码启动与第二个进程恢复。
 - `./test.sh --installed` 使用临时配置与回环地址上的模型测试服务。Codex CLI 0.166.0、Claude Code 2.1.311、Gemini CLI 0.59.0 均验证首轮与原生续聊。跨客户端流程从 Codex 项目会话派给 Claude 的只读角色，验证实际读取附加目录、拒绝写入，再恢复默认执行者。[本机服务](../Tests/installed/local_provider.py) · [客户端用例](../Tests/installed/main.swift)
 - OpenCode 1.19.6 和 2.4.3 已用官方客户端接入本地模型服务。工作台通过标准输入发送两轮指令，第二轮携原生会话 ID 另起进程。测试同时核对口令、会话 ID 和 CLI 报告的用量。[真实客户端用例](../Tests/installed/main.swift)
-- GitHub Copilot CLI、Cursor Agent 本次用可控子进程验证参数和协议。它们的已安装客户端、线上模型服务、VoiceOver 人工体验及最低支持系统上的安装包运行仍待单独验收。
+- GitHub Copilot CLI 1.0.118 通过自定义端点和离线模式验证首轮与续聊。第二个进程只接收会话 ID 和提问，成功复述首轮口令。实测终态在顶层返回会话 ID，用量摘要只含请求数、耗时和文件改动，本例的 Token 保持未提供。[事件解析用例](../Tests/adapters/main.swift) · [计量用例](../Tests/usage/main.swift) · [GitHub 官方配置说明](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/use-byok-models)
+- Cursor Agent 已通过子进程协议测试，真实客户端的两轮对话仍待登录验收。线上模型服务、VoiceOver 人工体验及最低支持系统上的安装包运行仍待单独验收。
 - 本轮编译测试程序并运行源码入口。发布包按大版本计划构建。推送时的 macOS 流水线会运行原生窗口套件，并检查工作区未生成发布包。[测试工作流](../.github/workflows/test.yml)

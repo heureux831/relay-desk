@@ -8,9 +8,10 @@ let extra = cwd.deletingLastPathComponent().appendingPathComponent("附加资料
 try FileManager.default.createDirectory(at:extra,withIntermediateDirectories:true)
 for kind in CommandLine.arguments.dropFirst(2) {
     let modes = ["gemini":"trust-plan", "codex":"edit", "opencode":"plan"]
-    let models = ["codex":"gpt-5", "claude":"sonnet", "gemini":"gemini-2.5-flash", "opencode":"relay/relay-check"]
+    let models = ["codex":"gpt-5", "claude":"sonnet", "gemini":"gemini-2.5-flash",
+                  "opencode":"relay/relay-check", "copilot":"relay-check"]
     let provider: Record = ["adapter":kind, "executable":kind, "model":models[kind] ?? ""]
-    let recall = kind == "opencode"
+    let recall = ["opencode", "copilot"].contains(kind)
     let word = "RELAY_CHECK_" + UUID().uuidString.replacingOccurrences(of:"-",with:"")
     var session = ""
     for turn in 1...2 {
@@ -39,7 +40,15 @@ for kind in CommandLine.arguments.dropFirst(2) {
             FileHandle.standardError.write(Data("FAIL \(kind) turn \(turn), exit \(String(describing: status))\n\(error.suffix(2200))\n".utf8))
             exit(1)
         }
-        guard run.transcript.meter.values["inputTokens"] != nil, run.transcript.meter.values["outputTokens"] != nil else {
+        let usage = run.transcript.meter.values
+        if kind == "copilot" {
+            // BYOK prompt mode may report only elapsed time and premium requests.
+            for (key, expected) in ["inputTokens": 8.0, "outputTokens": 4.0] {
+                if let value = usage[key], value != expected {
+                    throw DeskError("Copilot 报告的 \(key) 与本机模型响应不一致。")
+                }
+            }
+        } else if usage["inputTokens"] == nil || usage["outputTokens"] == nil {
             throw DeskError("\(kind) 没有记录本机模型服务返回的用量")
         }
         if turn == 2 && run.transcript.session != session {

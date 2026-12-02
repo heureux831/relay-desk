@@ -165,7 +165,7 @@ class Provider(BaseHTTPRequestHandler):
 
 def main():
     runner = Path(sys.argv[1]).resolve()
-    supported = ("codex", "claude", "gemini", "opencode")
+    supported = ("codex", "claude", "gemini", "opencode", "copilot")
     requested = sys.argv[4:]
     for kind in requested:
         if kind not in supported or not shutil.which(kind):
@@ -208,6 +208,10 @@ def main():
                     config_dir.mkdir(parents=True, exist_ok=True)
                     (config_dir / "opencode.json").write_text(json.dumps(config))
                     client_env.update(OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1")
+                elif kind == "copilot":
+                    client_env.update(COPILOT_PROVIDER_TYPE="openai", COPILOT_PROVIDER_BASE_URL=addr + "/v1",
+                                      COPILOT_PROVIDER_API_KEY="fixture", COPILOT_MODEL="relay-check",
+                                      COPILOT_OFFLINE="true")
                 subprocess.run([runner, home / "project", kind], cwd=home / "project", env=client_env, check=True, timeout=115)
             if {"codex","claude"} <= set(kinds) and len(sys.argv) >= 4:
                 desktop = Path(sys.argv[2]).resolve()

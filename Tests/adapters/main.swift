@@ -20,10 +20,12 @@ let samples = [
                      ["type":"result","subtype":"success","result":"Hello 你好"]],
             errorEvent: ["type":"result","is_error":true,"result":"offline"], edit:"agent"),
     Example(adapter: "copilot", readOption: "--available-tools=view,glob,grep", editOption: "--allow-tool=read,write", resumeFlag: "--resume",
-            events: [["type":"session.start","data":["sessionId":session]], ["type":"tool.execution_start","data":["toolName":"view"]],
+            events: [["type":"session.resume","data":["eventCount":15]], ["type":"tool.execution_start","data":["toolName":"view"]],
                      ["type":"assistant.message_delta","data":["deltaContent":"Hello "]],
                      ["type":"assistant.message","agentId":"child","data":["content":"nested"]],
-                     ["type":"assistant.message","data":["content":"Hello 你好"]]],
+                     ["type":"assistant.message","data":["content":"Hello 你好"]],
+                     ["type":"model.call_final_result","data":["isByok":true,"result":"success"] as Record],
+                     ["type":"result","exitCode":0,"sessionId":session,"usage":["premiumRequests":0]]],
             errorEvent: ["type":"session.error","data":["message":"offline"]]),
     Example(adapter: "opencode", readOption: "plan", editOption: "build", resumeFlag: "--session",
             events: [["type":"step_start","sessionID":session],
@@ -51,6 +53,10 @@ let samples = [
                      ["type":"result","result":"Hello 你好"]],
             errorEvent: ["type":"result","is_error":true,"result":"offline"])
 ]
+
+var copilotStart = RunTranscript(adapter:"copilot")
+copilotStart.receive(try encoded(["type":"session.start","data":["sessionId":session]] as Record))
+precondition(copilotStart.session == session)
 
 for (adapter,event) in [("codex", ["type":"turn.failed","error":[:]] as Record),
                         ("gemini", ["type":"result","status":"error","error":["message":""]] as Record)] {
