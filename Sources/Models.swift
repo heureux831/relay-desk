@@ -68,7 +68,7 @@ extension Workspace {
         let suggestions: [String]
         switch adapter {
         case .codex: suggestions = ["gpt-5.5", "gpt-5.4", "gpt-5.3-codex"]
-        case .claude: suggestions = ["sonnet", "opus", "haiku"]
+        case .claude: suggestions = ["sonnet", "opus", "haiku", "claude-haiku-4-5-20251001"]
         case .gemini: suggestions = ["auto", "pro", "flash", "flash-lite"]
         case .opencode: suggestions = ["openai/gpt-5.4", "anthropic/claude-sonnet-4-6"]
         case .copilot: suggestions = ["auto", "gpt-5.4", "claude-sonnet-4.6"]

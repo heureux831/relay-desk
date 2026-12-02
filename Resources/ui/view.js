@@ -66,6 +66,10 @@ function matchingRecipients(agents, profiles, query) {
   const term = query.trim().toLocaleLowerCase();
   return agents.filter(a => a.enabled && [a.name,a.remit,names.get(a.harnessId)].join(" ").toLocaleLowerCase().includes(term));
 }
+function modelRoutingHint(adapter, mode, id) {
+  return adapter === "claude" && mode === "read" && id?.toLowerCase() === "haiku"
+    ? "计划模式可能改用 Sonnet。可选完整模型 ID 指定 Haiku。" : "";
+}
 function modelChoices(options, selected, configured, query) {
   const choices = [{id:"", name:"跟随工具默认", source:configured || "由 CLI 决定"}];
   if (selected && !options.some(option => option.id === selected))

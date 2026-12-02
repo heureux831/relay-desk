@@ -59,7 +59,7 @@ async function showRun(id) {
   if (rev !== detailRevision || nav !== navVersion || page !== "usage") return;
   const snapshot = readRunSnapshot(r.agentSnapshot), a = snapshot || {};
   const detail = (label,val) => `<dt>${e(label)}</dt><dd>${e(val)}</dd>`;
-  const items = [ ["执行者",r.agentName || "历史记录未提供"],["编程工具",r.harness],["模型",a.model || "CLI 默认或未知"],
+  const items = [ ["执行者",r.agentName || "历史记录未提供"],["编程工具",r.harness],["指定模型",a.model || "CLI 默认或未知"],
     ["职责",a.remit || (a.builtin ? "无角色" : "未记录")],["工作边界",a.boundary || "—"],
     ["权限",modeName(r.permission)],["工具",Array.isArray(a.tools) ? a.tools.join("、") || "无" : "按原生模式"],
     ["启动审批",a.approval === "confirm" ? "已允许本轮" : a.approval === "direct" ? "直接运行" : "未知"],

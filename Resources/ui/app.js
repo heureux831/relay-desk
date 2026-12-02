@@ -273,7 +273,7 @@ function updateComposer() {
     ${useMemory ? "" : `<button class="memory-off" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}记忆已关</button>`}
     <button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button>
-    ${modelButton(tool)}
+    ${modelButton(tool,activeMode)}
     <button class="chip-btn" data-act="choose-perm" title="${modeTitle}" ${!adapter || lockedMode ? "disabled" : ""}>${ico("shield")}${e(adapter ? modeName(activeMode) : "权限不可用")}${ico("down","down")}</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
@@ -326,8 +326,9 @@ function resetOptions(list) {
   combo?.resetSelection();
 }
 function confirmTurn(ticket) {
+  const modelHint = modelRoutingHint(ticket.adapter,ticket.mode,ticket.model);
   modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
-    ${ticket.model ? `<p>模型 · ${e(ticket.model)}</p>` : ""}
+    ${ticket.model ? `<p>指定模型 · ${e(ticket.model)}${modelHint ? " · " + e(modelHint) : ""}</p>` : ""}
     <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p>${(ticket.folders || []).slice(1).map(path => `<p>附加目录 · ${e(path)}</p>`).join("")}<p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
     ${ticket.skills?.length ? `<p>本轮技能 · ${ticket.skills.map(e).join("、")}</p>` : ""}
     ${ticket.memories?.length ? `<details class="approval-memory"><summary>本轮记忆 · ${ticket.memories.length} 条</summary>${ticket.memories.map(memoryNote).join("")}</details>` : ""}

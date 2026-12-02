@@ -11,6 +11,7 @@ const wait = async (check, label) => {
 };
 const fill = (field, value) => { field.value = value; field.dispatchEvent(new Event("input",{bubbles:true})); };
 const send = text => { fill(el("#prompt"),text); action("send").click(); };
+const pinnedHaiku = "claude-haiku-4-5-20251001";
 async function chooseModelId(id) {
   action("choose-model").click();
   await wait(() => el("#model-filter"),"打开模型菜单");
@@ -38,7 +39,7 @@ async function verifyUsage() {
   action("usage-detail").click();
   await wait(() => el(".run-details"),"用量下钻");
   const dd = name => [...el(".run-details").querySelectorAll("dt")].find(t=>t.textContent===name).nextElementSibling.textContent;
-  if (!/^\d[\d,]* \/ \d[\d,]*$/.test(dd("输入 / 输出 Token")) || dd("执行者")!=="后端开发" || dd("工具")!=="Read" || dd("耗时")==="未知" || dd("模型")!=="haiku")
+  if (!/^\d[\d,]* \/ \d[\d,]*$/.test(dd("输入 / 输出 Token")) || dd("执行者")!=="后端开发" || dd("工具")!=="Read" || dd("耗时")==="未知" || dd("指定模型")!==pinnedHaiku)
     throw Error("运行指标或配置快照不完整 " + el(".run-details").innerText);
   action("usage-thread").click();
   await wait(() => cards().length === 3,"用量详情回到消息");
@@ -46,7 +47,7 @@ async function verifyUsage() {
 if (phase === "restore") {
   action("thread").click();
   await done(2,"RELAY_FIXTURE_OK");
-  if (!action("choose-model").innerText.includes("gpt-5.4") || !cards()[1].querySelector(".msg-meta").innerText.includes("haiku"))
+  if (!action("choose-model").innerText.includes("gpt-5.4") || !cards()[1].querySelector(".msg-meta").innerText.includes(pinnedHaiku))
     throw Error("重启后会话模型或历史实际模型丢失");
   if (!cards()[1].innerText.includes("后端开发")) throw Error("重启后回复执行者丢失");
   action("agents").click();
@@ -58,7 +59,7 @@ action("project-chat").click();
 action("choose-harness").click();
 el('[data-act="use-harness"][data-id="codex"]').click();
 await chooseModelId("gpt-5.4");
-send("验收项目的基础 Agent");
+send("验收项目的基础 Agent RELAY_MODEL_CHECK");
 await done(0,"RELAY_FIXTURE_OK");
 action("agents").click(); action("agent-new").click();
 fill(el('[name="description"]'),"负责接口设计和数据库迁移的后端开发");
@@ -76,13 +77,15 @@ el("#prompt").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:tru
 if (!el("#recipient").innerText.includes("后端开发")) throw Error("缺少本轮接收者");
 if (!action("choose-model").innerText.includes("sonnet")) throw Error("临时 Claude 接收者应从自己的工具配置取模型");
 await chooseModelId("haiku");
+if (!action("choose-model").title.includes("Sonnet")) throw Error("未说明计划模式的原生模型路由");
+await chooseModelId(pinnedHaiku);
 action("choose-context").click(); action("choose-skill").click();
 await wait(() => document.querySelector("#skill-options button"),"选择本轮技能");
 const skill = [...document.querySelectorAll("#skill-options button")].find(b => b.innerText.includes("review-changes"));
 skill.click();
 send("RELAY_TOOL_CHECK 核对允许读取及拒绝写入");
 await wait(() => action("approve-once"),"审批入口");
-if (!el("#overlay").innerText.includes("review-changes") || !el("#overlay").innerText.includes("haiku")) throw Error("确认单缺少本轮的技能或模型");
+if (!el("#overlay").innerText.includes("review-changes") || !el("#overlay").innerText.includes(pinnedHaiku)) throw Error("确认单缺少本轮的技能或模型");
 action("close",el("#overlay")).click();
 await wait(() => !action("send").disabled,"拒绝后可重新发送");
 if (cards().length !== 1 || !el("#prompt").value.includes("RELAY_TOOL_CHECK")) throw Error("拒绝应保留草稿");

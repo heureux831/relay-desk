@@ -142,7 +142,7 @@ extension Workspace {
         consents = consents.filter { $0.value.expiry > timestamp() }
         consents[key] = PendingConsent(input:input,scope:try consentScope(route,previous:previous,folders:folders,memoryKey:memories.fingerprint(),skillKeys:selected.map(\.digest)),expiry:timestamp()+600)
         return ["approvalId":key,"agent":route.agent.string("name"),"harness":route.profile.string("name"),"folder":folders.first ?? "独立对话工作目录","folders":folders,"memories":memories.entries,"skills":selected.map(\.name),
-                "mode":route.mode,"model":route.profile.string("model"),"tools":route.tools as Any? ?? NSNull(),"text":input.string("text")] as Record
+                "mode":route.mode,"adapter":route.adapter.rawValue,"model":route.profile.string("model"),"tools":route.tools as Any? ?? NSNull(),"text":input.string("text")] as Record
     }
 
     func consentScope(_ route: TurnRoute, previous: Record, folders: [String], memoryKey: String, skillKeys: [String]) throws -> String {

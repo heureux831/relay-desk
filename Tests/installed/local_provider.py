@@ -93,7 +93,7 @@ class Provider(BaseHTTPRequestHandler):
         if write:
             args["content"] = "WRITE_SHOULD_BE_DENIED"
         self.events([
-            dict(type="message_start",message=self.claude_message()),
+            dict(type="message_start",message=self.claude_message(request["model"])),
             dict(type="content_block_start",index=0,content_block={**call,"input":{}}),
             dict(type="content_block_delta",index=0,delta={"type":"input_json_delta","partial_json":json.dumps(args)}),
             dict(type="content_block_stop",index=0),
@@ -102,8 +102,8 @@ class Provider(BaseHTTPRequestHandler):
         ])
         return None
 
-    def claude_message(self):
-        return dict(id="msg_" + uuid4().hex,type="message",role="assistant",model="claude-sonnet-4-6",
+    def claude_message(self, model):
+        return dict(id="msg_" + uuid4().hex,type="message",role="assistant",model=model,
                     content=[],stop_reason=None,stop_sequence=None,usage={"input_tokens":8,"output_tokens":0})
 
     def do_POST(self):
@@ -123,8 +123,11 @@ class Provider(BaseHTTPRequestHandler):
             chunks.append(dict(**meta, object="chat.completion.chunk", choices=[], usage=usage))
             self.send_body("text/event-stream", "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n")
         elif "/responses" in self.path:
+            if "RELAY_MODEL_CHECK" in json.dumps(request.get("input", [])) and request.get("model") != "gpt-5.4":
+                self.send_error(400, "Unexpected Codex model from desktop picker")
+                return
             ident = uuid4().hex
-            base = dict(id="resp_" + ident, object="response", model="gpt-5", created_at=1)
+            base = dict(id="resp_" + ident, object="response", model=request["model"], created_at=1)
             part = dict(type="output_text", text=MARKER, annotations=[])
             msg = dict(type="message", id="msg_" + ident, role="assistant", status="completed", content=[part])
             self.events([
@@ -138,9 +141,12 @@ class Provider(BaseHTTPRequestHandler):
         elif "count_tokens" in self.path or "countTokens" in self.path:
             self.send_body("application/json", '{"input_tokens":8,"totalTokens":8}')
         elif "/messages" in self.path:
-            msg = self.claude_message()
+            msg = self.claude_message(request["model"])
             reply = MARKER
             if "RELAY_TOOL_CHECK" in json.dumps(request.get("messages", [])):
+                if request.get("model") != "claude-haiku-4-5-20251001":
+                    self.send_error(400, "Unexpected Claude model from desktop picker")
+                    return
                 reply = self.tool_probe(request)
                 if reply is None:
                     return

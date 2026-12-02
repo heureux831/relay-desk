@@ -10,7 +10,7 @@ def emit(**event):
 
 sys.stdin.read()
 if "--print" in sys.argv:
-    assert sys.argv[sys.argv.index("--model") + 1] == "haiku"
+    assert sys.argv[sys.argv.index("--model") + 1] == "claude-haiku-4-5-20251001"
     tools = sys.argv[sys.argv.index("--tools") + 1].split(",")
     assert tools == ["Read"]
     assert "后端开发" in sys.argv[sys.argv.index("--append-system-prompt") + 1]

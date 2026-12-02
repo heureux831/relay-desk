@@ -31,6 +31,13 @@ test("模型列表支持名称和 ID 搜索、保留当前选择并允许自定�
   assert.equal(choices("multi\nline").length,0);
 });
 
+test("Claude 计划模式区分 Haiku 别名和固定模型 ID", () => {
+  assert.match(page.modelRoutingHint("claude","read","haiku"),/Sonnet/);
+  assert.equal(page.modelRoutingHint("claude","read","claude-haiku-4-5-20251001"),"");
+  assert.equal(page.modelRoutingHint("claude","edit","haiku"),"");
+  assert.equal(page.modelRoutingHint("codex","read","haiku"),"");
+});
+
 test("文本、代码和链接标签都经过转义", () => {
   const html = page.markdown('# 标题\n- **事项**\n\n\x60\x60\x60js\n<img src=x>\n\x60\x60\x60\n[网页](https://example.com/?a=1&b=2)');
   assert.match(html, /<h2>标题<\/h2>/);
