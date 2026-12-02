@@ -74,10 +74,11 @@ Claude Code 和 Copilot 的任命表单可选择当前模式的工具子集。�
 ```sh
 ./test.sh              # 单元测试、SQLite 和 CLI 子进程集成测试
 ./test.sh --desktop    # 直接从源码资源验证原生 WKWebView 用户流程
-./test.sh --installed  # 加测已安装的 Codex、Claude Code、Gemini CLI
+./test.sh --installed  # 加测本机支持的客户端
+./test.sh --installed opencode  # 单独验证指定的真实客户端
 ```
 
-六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。同时安装 Codex 和 Claude 时，`--installed` 也会从原生窗口发起跨编程工具派单，验证工具实际放行与拒绝，再启动第二个进程检查用量和历史。每次推送和拉取请求都会在 GitHub Actions 中运行单元、集成和原生窗口测试。
+六个内置适配器都有参数映射、事件解析和子进程协议测试。`--installed` 使用临时配置，将真实 CLI 接到仅监听本机的模型测试服务，验证首轮对话与原生续聊。OpenCode v1 和 v2 都会在第一轮收到随机口令，第二轮由新进程恢复同一会话，答对口令即验证历史已恢复。指定单个客户端时，缺少可执行文件会使测试失败。同时安装 Codex 和 Claude 时，`--installed` 也会从原生窗口发起跨编程工具派单，验证工具实际放行与拒绝，再启动第二个进程检查用量和历史。每次推送和拉取请求都会在 GitHub Actions 中运行单元、集成和原生窗口测试。
 
 ## 大版本构建
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,43 @@ from pathlib import Path
 from uuid import uuid4
 
 MARKER = "RELAY_FIXTURE_OK"
+
+def opencode_config(version, addr):
+    match = re.search(r"(\d+)\.\d+\.\d+", version)
+    if not match:
+        raise ValueError(f"无法识别 OpenCode 版本 {version!r}")
+    settings = {"baseURL": addr + "/v1", "apiKey": "fixture"}
+    if int(match.group(1)) >= 2:
+        key = "providers"
+        provider = {"package": "@opencode/ai/providers/openai-compatible", "settings": settings}
+    else:
+        key = "provider"
+        provider = {"npm": "@ai-sdk/openai-compatible", "options": settings}
+    provider["models"] = {"relay-check": {}}
+    return {key: {"relay": provider}, "model": "relay/relay-check"}
+
+
+def recall_reply(messages):
+    """A stateless response. The second answer can only come from replayed chat history."""
+    history = []
+    for message in messages:
+        content = message.get("content", "")
+        if isinstance(content, list):
+            content = "\n".join(part.get("text", "") for part in content if isinstance(part, dict))
+        if isinstance(content, str) and message.get("role") in ("user", "assistant"):
+            history.append((message["role"], content))
+    if not history or history[-1][0] != "user":
+        return MARKER
+    pattern = r"Remember this check word for my next turn: (RELAY_CHECK_[0-9a-fA-F]{32})"
+    if re.search(pattern, history[-1][1]):
+        return "READY"
+    if "Repeat the check word from my previous message" in history[-1][1]:
+        for i, (role, content) in enumerate(history[:-1]):
+            match = re.search(pattern, content) if role == "user" else None
+            if match and any(r == "assistant" and t.strip() == "READY" for r, t in history[i+1:-1]):
+                return match.group(1)
+        return "MISSING_PRIOR_TURN"
+    return MARKER
 
 
 class Provider(BaseHTTPRequestHandler):
@@ -70,7 +108,21 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-        if "/responses" in self.path:
+        if "/chat/completions" in self.path:
+            reply = recall_reply(request.get("messages", []))
+            meta = dict(id="chatcmpl-" + uuid4().hex, model=request.get("model", "relay-check"), created=1)
+            usage = dict(prompt_tokens=8, completion_tokens=4, total_tokens=12)
+            if not request.get("stream"):
+                self.send_body("application/json", json.dumps(dict(**meta, object="chat.completion", usage=usage,
+                    choices=[dict(index=0, finish_reason="stop", message=dict(role="assistant", content=reply))])))
+                return
+            chunks = []
+            for delta, finish in [({"role":"assistant", "content":reply}, None), ({}, "stop")]:
+                chunks.append(dict(**meta, object="chat.completion.chunk",
+                                   choices=[dict(index=0, delta=delta, finish_reason=finish)]))
+            chunks.append(dict(**meta, object="chat.completion.chunk", choices=[], usage=usage))
+            self.send_body("text/event-stream", "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n")
+        elif "/responses" in self.path:
             ident = uuid4().hex
             base = dict(id="resp_" + ident, object="response", model="gpt-5", created_at=1)
             part = dict(type="output_text", text=MARKER, annotations=[])
@@ -113,9 +165,14 @@ class Provider(BaseHTTPRequestHandler):
 
 def main():
     runner = Path(sys.argv[1]).resolve()
-    kinds = [name for name in ("codex", "claude", "gemini") if shutil.which(name)]
+    supported = ("codex", "claude", "gemini", "opencode")
+    requested = sys.argv[4:]
+    for kind in requested:
+        if kind not in supported or not shutil.which(kind):
+            sys.exit(f"无法运行指定的真实客户端 {kind}，请检查名称和 PATH。")
+    kinds = requested or [name for name in supported if shutil.which(name)]
     if not kinds:
-        sys.exit("需要已安装的 Codex、Claude Code 或 Gemini CLI。")
+        sys.exit("需要至少一个已安装的受支持客户端。")
     with tempfile.TemporaryDirectory(prefix="relay-provider-") as temp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         addr = f"http://127.0.0.1:{server.server_port}"
@@ -131,6 +188,7 @@ def main():
         env = {
             "PATH": os.environ["PATH"], "TMPDIR": temp, "HOME": temp, "LANG": "en_US.UTF-8",
             "XDG_CONFIG_HOME": str(home / ".config"), "XDG_CACHE_HOME": str(home / ".cache"),
+            "XDG_DATA_HOME": str(home / ".local/share"), "XDG_STATE_HOME": str(home / ".local/state"),
             "CODEX_HOME": str(home / ".codex"), "RELAY_FIXTURE_KEY":"fixture",
             "CLAUDE_CONFIG_DIR": str(home / ".claude"), "ANTHROPIC_BASE_URL":addr, "ANTHROPIC_API_KEY":"fixture",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1", "DISABLE_AUTOUPDATER":"1",
@@ -141,7 +199,16 @@ def main():
         server.test_project = workbench / "测试项目"
         try:
             for kind in kinds:
-                subprocess.run([runner, home / "project", kind], cwd=home / "project", env=env, check=True, timeout=85)
+                client_env = env.copy()
+                if kind == "opencode":
+                    version = subprocess.check_output(["opencode", "--version"], cwd=home, env=client_env, text=True, timeout=15).strip()
+                    print(f"OpenCode {version}", flush=True)
+                    config = opencode_config(version, addr)
+                    config_dir = home / ".config/opencode"
+                    config_dir.mkdir(parents=True, exist_ok=True)
+                    (config_dir / "opencode.json").write_text(json.dumps(config))
+                    client_env.update(OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1")
+                subprocess.run([runner, home / "project", kind], cwd=home / "project", env=client_env, check=True, timeout=115)
             if {"codex","claude"} <= set(kinds) and len(sys.argv) >= 4:
                 desktop = Path(sys.argv[2]).resolve()
                 for phase in ("workbench","restore"):
