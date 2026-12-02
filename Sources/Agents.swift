@@ -74,6 +74,7 @@ struct TurnRoute {
     let defaultMode: String
     let mode: String
     let tools: [String]?
+    let modelOverrides: [String: String]
     let snapshot: String
 
     var role: String {
@@ -96,8 +97,19 @@ extension Workspace {
         let recipient = explicitRecipient ?? defaultID
         let agent = recipient == defaultID ? home : try db.first("SELECT * FROM agents WHERE id=?", [recipient])
         guard agent.flag("enabled") else { throw DeskError("接收者已停用。请选择其他 Agent，或在 Agent 页面重新启用。") }
-        let profile = try db.first("SELECT * FROM harnesses WHERE id=?", [agent.string("harnessId")])
+        let profileID = agent.string("harnessId")
+        var profile = try db.first("SELECT * FROM harnesses WHERE id=?", [profileID])
         let kind = try Adapter(profile:profile)
+        var models = try previous.threadModels()
+        if let requested = input["model"] {
+            guard input["modelProfileId"] == nil || input.string("modelProfileId") == profileID else {
+                throw DeskError("接收者的编程工具已更改，请重新选择模型。")
+            }
+            let id = try modelID(requested)
+            guard kind != .stdio || id.isEmpty else { throw DeskError("此命令自行管理模型。") }
+            models[profileID] = id.nonempty
+        }
+        profile["model"] = kind == .stdio ? "" : models[profileID] ?? profile.string("model")
         let homeProfile = home.string("harnessId") == profile.string("id") ? profile :
             try db.first("SELECT * FROM harnesses WHERE id=?", [home.string("harnessId")])
         let homeKind = try Adapter(profile:homeProfile)
@@ -112,7 +124,7 @@ extension Workspace {
             "harness":profile.string("name"), "adapter":kind.rawValue, "model":profile.string("model"),
             "executable":profile.string("executable"), "arguments":strings(profile.string("arguments")),
             "permission":mode, "approval":agent.string("approval"), "tools":tools as Any? ?? NSNull()] as Record)
-        return TurnRoute(agent:agent,profile:profile,adapter:kind,defaultAgent:home,defaultMode:homeMode,mode:mode,tools:tools,snapshot:snapshot)
+        return TurnRoute(agent:agent,profile:profile,adapter:kind,defaultAgent:home,defaultMode:homeMode,mode:mode,tools:tools,modelOverrides:models,snapshot:snapshot)
     }
 
     func submitTurn(_ input: Record) throws -> Any {
@@ -130,7 +142,7 @@ extension Workspace {
         consents = consents.filter { $0.value.expiry > timestamp() }
         consents[key] = PendingConsent(input:input,scope:try consentScope(route,previous:previous,folders:folders,memoryKey:memories.fingerprint(),skillKeys:selected.map(\.digest)),expiry:timestamp()+600)
         return ["approvalId":key,"agent":route.agent.string("name"),"harness":route.profile.string("name"),"folder":folders.first ?? "独立对话工作目录","folders":folders,"memories":memories.entries,"skills":selected.map(\.name),
-                "mode":route.mode,"tools":route.tools as Any? ?? NSNull(),"text":input.string("text")] as Record
+                "mode":route.mode,"model":route.profile.string("model"),"tools":route.tools as Any? ?? NSNull(),"text":input.string("text")] as Record
     }
 
     func consentScope(_ route: TurnRoute, previous: Record, folders: [String], memoryKey: String, skillKeys: [String]) throws -> String {

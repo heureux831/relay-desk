@@ -88,7 +88,7 @@ main { min-width: 0; display: flex; flex-direction: column; min-height: 0 }
 .breadcrumbs .slash { color: var(--control-line) }
 .breadcrumbs .icon { width: 15px; height: 15px }
 #surface { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden }
-.welcome-scroll { flex: 1; display: grid; overflow-y: auto; align-items: safe center; padding: 46px clamp(26px,5vw,84px) 65px }
+.welcome-scroll { flex: 1; display: grid; grid-template-columns: minmax(0,1fr); overflow-y: auto; align-items: safe center; padding: 46px clamp(26px,5vw,84px) 65px }
 .welcome { width: 100%; max-width: 730px; margin: auto }
 .welcome h1, .page-title h1 { font-size: clamp(27px,3vw,36px); font-weight: 640; line-height: 1.35; letter-spacing: -.055em; margin: 17px 0 6px }
 .welcome h1 { text-align:center; margin:0 0 24px; overflow-wrap:anywhere }
@@ -112,6 +112,9 @@ textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1 }
 .chip-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 7px; border-radius: 6px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--secondary-ink); max-width: 160px }
 .chip-btn:hover { background: var(--soft) }
 .chip-btn.primary-chip { color:var(--ink); font-weight:600; margin-left:auto }
+.chip-btn.model-chip { min-width:0; max-width: min(205px,36%) }
+.model-value { color: var(--muted) }
+#model-options .item-main { min-width:0; overflow-wrap:anywhere }
 .chip-btn .icon { width: 14px; height: 14px }
 .chip-btn .down, .down { width: 10px; height: 10px; opacity: .7 }
 .send-btn { display: grid; place-items: center; width: 31px; height: 31px; flex: none; margin-left: 4px; border-radius: 50%; background: var(--action); color: var(--on-action) }

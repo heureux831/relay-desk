@@ -19,6 +19,18 @@ test("工具列表优先展示可用命令，保留每组顺序和原始配置",
   assert.equal(tools[0].id, "c");
 });
 
+test("模型列表支持名称和 ID 搜索、保留当前选择并允许自定义 ID", () => {
+  const options = [{id:"vendor/model-v2",name:"Model Two",source:"本机目录"}];
+  const choices = q => Array.from(page.modelChoices(options,"private/model","default-model",q));
+  assert.deepEqual(choices("").map(item => item.id),["","private/model","vendor/model-v2"]);
+  assert.equal(choices("")[0].source,"default-model");
+  assert.equal(choices("MODEL TWO")[0].id,"vendor/model-v2");
+  assert.deepEqual(choices("vendor/model-v2").map(item => item.id),["vendor/model-v2"]);
+  assert.equal(choices("  other/model:v2  ")[0].id,"other/model:v2");
+  assert.equal(choices("--help").length,0);
+  assert.equal(choices("multi\nline").length,0);
+});
+
 test("文本、代码和链接标签都经过转义", () => {
   const html = page.markdown('# 标题\n- **事项**\n\n\x60\x60\x60js\n<img src=x>\n\x60\x60\x60\n[网页](https://example.com/?a=1&b=2)');
   assert.match(html, /<h2>标题<\/h2>/);

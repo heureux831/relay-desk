@@ -97,7 +97,10 @@ for example in samples {
         let readOnly = try LaunchPlan(profile:record,permission:"read",session:"",additionalFolders:extra)
         precondition(readOnly.arguments.contains("read-only") && !readOnly.arguments.contains("--add-dir"))
     }
-    precondition(first.arguments.contains("test-model"))
+    for plan in [first,next] {
+        let flag = plan.arguments.firstIndex(of:"--model")!
+        precondition(plan.arguments[flag + 1] == "test-model")
+    }
     if example.adapter == "gemini" {
         precondition(!first.arguments.contains("--skip-trust") && !next.arguments.contains("--skip-trust"))
         for (permission, mode) in [("trust-plan", "plan"), ("trust-edit", "auto_edit")] {

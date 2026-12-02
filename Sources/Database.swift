@@ -114,10 +114,14 @@ final class Database {
             if !threadColumns.contains("pinned") {
                 try execute("ALTER TABLE threads ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
             }
+            if !threadColumns.contains("modelOverrides") {
+                try execute("ALTER TABLE threads ADD COLUMN modelOverrides TEXT NOT NULL DEFAULT '{}'")
+            }
             let messageColumns = try rows("PRAGMA table_info(messages)").map { $0.string("name") }
             for column in ["agentId","agentName","agentSnapshot","harnessId"] where !messageColumns.contains(column) {
                 try execute("ALTER TABLE messages ADD COLUMN \(column) TEXT")
             }
+            try execute("CREATE INDEX IF NOT EXISTS message_recent_models ON messages(harnessId,id) WHERE role='assistant' AND status='done'")
             try execute("""
                 CREATE TABLE IF NOT EXISTS runs(
                   messageId INTEGER PRIMARY KEY REFERENCES messages(id), started REAL NOT NULL, elapsed REAL,

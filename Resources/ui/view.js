@@ -23,6 +23,7 @@ const paths = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   chat: '<path d="M20.5 14a3 3 0 0 1-3 3H9l-5 4v-5a3 3 0 0 1-1.5-2.5V6.8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3Z"/>',
   settings: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  model: '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M10 3v3m4-3v3m-4 12v3m4-3v3M3 10h3m-3 4h3m12-4h3m-3 4h3"/>',
   terminal: '<rect x="2.8" y="4.5" width="18.4" height="15" rx="2.5"/><path d="m6.8 9 3.1 3-3.1 3m6.2 0h4"/>',
   claude: '<path d="m12 2 .6 6.3 4.7-4.4-2.9 5.7 6.4-1.4-5.1 3.9 5.5 3.3-6.4-.8 3.3 5.6-5-4-1.1 6.2-.8-6.3-4.8 4.1 2.9-5.7-6.2.9 5.2-3.5L3 8.2l6.2 1.2L6.3 3.8l4.7 4.4Z"/>',
   shield: '<path d="M12 3 4.5 6v5.7c0 4.5 3.6 7.5 7.5 9.3 3.9-1.8 7.5-4.8 7.5-9.3V6Z"/><path d="m9 12 2 2 4-4"/>',
@@ -64,6 +65,17 @@ function matchingRecipients(agents, profiles, query) {
   const names = new Map(profiles.map(p=>[p.id,p.name]));
   const term = query.trim().toLocaleLowerCase();
   return agents.filter(a => a.enabled && [a.name,a.remit,names.get(a.harnessId)].join(" ").toLocaleLowerCase().includes(term));
+}
+function modelChoices(options, selected, configured, query) {
+  const choices = [{id:"", name:"跟随工具默认", source:configured || "由 CLI 决定"}];
+  if (selected && !options.some(option => option.id === selected))
+    choices.push({id:selected, name:selected, source:"当前对话"});
+  choices.push(...options);
+  const term = query.trim(), search = term.toLowerCase();
+  const matches = choices.filter(item => [item.name,item.id].some(value => value.toLowerCase().includes(search)));
+  if (term && !/^-|[\u0000-\u001f\u007f-\u009f]/.test(term) && !choices.some(item => item.id === term))
+    matches.push({id:term, name:term, source:"使用自定义模型 ID"});
+  return matches;
 }
 function toolStatus(profile) {
   if (profile.supported === false) return "当前版本不支持此协议";

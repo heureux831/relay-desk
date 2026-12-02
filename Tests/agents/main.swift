@@ -29,6 +29,26 @@ do {
     try expect(try desk.route(edit,previous:[:]).mode == "edit","普通消息保留对话默认模式")
     try expect(try desk.thread("old").string("defaultAgentId") == "base:codex","旧会话")
     try expect(try !desk.thread("old").flag("pinned"),"旧会话默认保持未置顶")
+    try expect(try desk.thread("old").threadModels().isEmpty,"旧会话继承工具模型")
+    let cache = root.appendingPathComponent("codex-catalog")
+    try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+    setenv("CODEX_HOME",cache.path,1)
+    let url = cache.appendingPathComponent("models_cache.json")
+    try Data("""
+        {"models":[{"slug":"visible","display_name":"Visible Model","visibility":"list"},
+                   {"slug":"hidden","visibility":"hide"},{"slug":"visible","visibility":"list"}]}
+        """.utf8).write(to:url)
+    let models = try desk.modelOptions("codex")
+    try expect(models.map { $0["id"] } == ["visible"] && models.first?["name"] == "Visible Model","Codex 读取本机可见模型并去重")
+    try Data("broken".utf8).write(to:url)
+    for adapter in Adapter.allCases where adapter != .stdio {
+        try expect(try !desk.modelOptions(adapter.rawValue).isEmpty,"没有本机目录时也可选择模型")
+    }
+    try expect(try modelID("  local/model:latest  ") == "local/model:latest","保留原生模型 ID")
+    for invalid: Any in [42, "a\nb", "--help", "x\0y"] {
+        try expect(rejected { _ = try desk.route(edit.merging(["model":invalid]) { _, b in b },previous:[:]) },"拒绝无效模型参数")
+    }
+    try expect(rejected { _ = try desk.route(["defaultAgentId":"base:codex","model":"sonnet","modelProfileId":"claude"],previous:[:]) },"拒绝接收工具已变化的选择")
     try expect(try desk.agents().filter { $0.flag("builtin") }.count == 6,"基础 Agent")
     try desk.saveHarness(["id":"other","name":"第二份 Claude","adapter":"claude","executable":"claude"])
     try expect(try desk.agents().contains { $0.string("id") == "base:other" },"每个配置")

@@ -28,14 +28,25 @@ for (const action of ["choose-context","choose-harness","choose-perm","send"]) {
   if (rect.left<toolbar.left-1 || rect.right>toolbar.right+1 || rect.width===0) throw Error("最小窗口输入控件超出边界 "+action);
 }
 if (!btn("send").disabled || !btn("choose-perm").disabled || !el("#delivery-issue").textContent.includes("不支持")) throw Error("未知协议的对话可恢复");
+if (btn("choose-model")) throw Error("未知协议错误地提供了模型选择");
 click("choose-harness");
 el('[data-act="use-harness"][data-id="codex"]').click();
+click("choose-model"); await wait(()=>el("#model-filter"),"最小窗口模型菜单");
+const longModel = "local/" + "very-long-model-name-".repeat(9);
+fill(el("#model-filter"),longModel);
+click("use-model");
+const modelBar = el("#composer-bar").getBoundingClientRect();
+if (modelBar.right > innerWidth || modelBar.left < 0) throw Error("长模型名撑开了输入框");
+for (const action of ["choose-context","choose-harness","choose-model","choose-perm","send"]) {
+  const rect = btn(action).getBoundingClientRect();
+  if (!rect.width || rect.left < modelBar.left-1 || rect.right > modelBar.right+1) throw Error("长模型名挤出了输入控件 "+action);
+}
 fill(el("#prompt"),"未安装时的草稿");
 if (!btn("send").disabled || !el("#delivery-issue").textContent.includes("未找到")) throw Error("命令缺失反馈");
 el("#delivery-issue button").click();
 if (![...document.querySelectorAll(".tool-row")].some(row=>row.textContent.includes("历史工具配置") && row.textContent.includes("不支持"))) throw Error("设置标注历史协议");
 newChat();
-if (el("#prompt").value !== "未安装时的草稿") throw Error("修复配置时草稿丢失");
+if (el("#prompt").value !== "未安装时的草稿" || !btn("choose-model").textContent.includes(longModel)) throw Error("修复配置时文本或模型草稿丢失");
 click("choose-harness"); btn("use-agent").click();
 const named = (await bridge("state")).agents.find(a=>!a.builtin);
 await bridge("agent.toggle",{id:named.id,enabled:false}); await window.relayEvent("state",{});

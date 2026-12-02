@@ -5,6 +5,7 @@ let page = "chat", threadId = "", projectId = "", thread = null;
 let harnessId = "codex", permission = "read", selectedSkills = [], sending = false;
 let useMemory = true;
 let defaultAgentId = "", recipientId = "", consentAnswer = null;
+let modelOverrides = {};
 const agentById = id => data.agents.find(a => a.id === id);
 const actualAgent = () => agentById(recipientId || defaultAgentId);
 let navVersion = 0, refreshVersion = 0, searchVersion = 0, popVersion = 0;
@@ -14,6 +15,7 @@ let collapsed = readPref("collapsed", false);
 const closedProjects = new Set(readPref("closedProjects", []));
 const drafts = readPref("drafts", {});
 const profile = id => data.harnesses.find(h => h.id === id);
+const receivingTool = () => profile(actualAgent()?.harnessId || harnessId);
 const projectName = id => data.projects.find(p => p.id === id)?.name || "独立对话";
 const preferredHarness = () => defaultHarness(data.harnesses, readPref("harness", ""), data.preferences?.newTool);
 const draftKey = () => threadId || "draft:" + projectId;
@@ -31,9 +33,9 @@ function saveDraft() {
   const input = $("#prompt");
   if (!input || page !== "chat") return;
   const defaultMode = protocol(profile(harnessId)?.adapter)?.modes[0].id;
-  if (!threadId && !input.value && useMemory && !selectedSkills.length && !recipientId && defaultAgentId === "base:" + harnessId && harnessId === preferredHarness() && permission === defaultMode) {
+  if (!threadId && !input.value && useMemory && !selectedSkills.length && !recipientId && !Object.keys(modelOverrides).length && defaultAgentId === "base:" + harnessId && harnessId === preferredHarness() && permission === defaultMode) {
     delete drafts[draftKey()];
-  } else drafts[draftKey()] = {text: input.value, useMemory, harnessId, defaultAgentId, recipientId, permission, skills: selectedSkills};
+  } else drafts[draftKey()] = {text: input.value, useMemory, harnessId, defaultAgentId, recipientId, permission, modelOverrides, skills: selectedSkills};
   setPref("drafts", drafts);
 }
 function settleSubmittedDraft(submission, destination = "") {
@@ -47,6 +49,7 @@ function settleSubmittedDraft(submission, destination = "") {
   if (destination) drafts[destination] = draftAfterSend(current,draft);
   else if (visible) {
     $("#prompt").value = ""; selectedSkills = []; recipientId = ""; useMemory = true;
+    modelOverrides = {...thread?.modelOverrides};
     adjustInput(); updateComposer();
   }
   setPref("drafts",drafts);
@@ -59,6 +62,7 @@ function restoreDraft() {
   const home = agentById(defaultAgentId);
   if (home) harnessId = home.harnessId;
   recipientId = draft.recipientId || "";
+  modelOverrides = {...(draft.modelOverrides || thread?.modelOverrides)};
   permission = home && !home.builtin ? home.permission : draft.permission || thread?.permission || "read";
   normalizePermission();
   selectedSkills = draft.skills || [];
@@ -184,13 +188,14 @@ function renderChat(incoming = new Set()) {
 }
 function messageHTML(m) {
   const user = m.role === "user";
+  const meta = user ? "" : [m.agentName && m.agentName !== m.harness ? m.harness : "",readRunSnapshot(m.agentSnapshot)?.model,modeName(m.permission)].filter(Boolean).join(" · ");
   const open = m.activity?.length ? `<details><summary>${e(m.agentName || m.harness)} · ${m.activity.length} 项执行活动</summary><div class="trace">${m.activity.map(e).join("\n")}</div></details>` : "";
   let status = "";
   if (m.status === "running") status = '<div class="status"><i class="dot live"></i> 正在运行…</div>';
   if (m.status === "failed" || m.status === "stopped") status = `<div class="status ${m.status === "failed" ? "error" : ""}">${e(m.error || (m.status === "failed" ? "运行失败" : "已停止"))}</div>`;
   return `<article class="message ${user ? "user" : "assistant"}" data-message="${m.id}"><div class="msg-meta">
     <span class="avatar ${user ? "user" : ""}">${ico(user ? "user" : "terminal")}</span><strong>${e(user ? "你" : m.agentName || m.harness)}</strong>
-    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source">${e([m.agentName && m.agentName !== m.harness ? m.harness : "", modeName(m.permission)].filter(Boolean).join(" · "))}</span>` : ""}
+    <time>${e(shortTime(m.created))}</time>${!user ? `<span class="source truncate" title="${e(meta)}">${e(meta)}</span>` : ""}
     <button class="icon-btn msg-remember" data-act="memory-from-message" data-id="${m.id}" title="保存为记忆" aria-label="保存为记忆">${ico("memory")}</button><button class="icon-btn msg-copy" data-act="copy" data-id="${m.id}" title="复制消息" aria-label="复制消息">${ico("copy")}</button></div>
     ${open}<div class="body">${user ? e(m.body) : markdown(m.body)}</div>
     ${user && m.skills?.length ? `<div class="msg-skills">${m.skills.map(s => "/" + e(s)).join(" · ")}</div>` : ""}${status}</article>`;
@@ -254,7 +259,7 @@ function updateComposer() {
   $("#recipient").innerHTML = recipientId ? `<button class="skill-tag recipient-tag" data-act="clear-recipient" title="移除本轮派单">本轮接收者 · ${e(receiver?.name || "已停用 Agent")} · ${e(profile(receiver?.harnessId)?.name || "")} ${ico("close")}</button>` : "";
   $("#skill-tags").innerHTML = selectedSkills.map(s => `<button class="skill-tag" data-act="remove-skill" data-id="${e(s.id)}" title="移除 ${e(s.name)}">/${e(s.name)}${ico("close")}</button>`).join("");
   const roots = data.projects.find(p => p.id === projectId)?.folders || [];
-  const adapter = protocol(profile(receiver?.harnessId || harnessId)?.adapter);
+  const tool = receivingTool(), adapter = protocol(tool?.adapter);
   const lockedMode = Boolean(recipientId || (home && !home.builtin));
   const activeMode = receiver && !receiver.builtin ? receiver.permission : recipientId ? adapter?.modes[0]?.id : permission;
   const modeTitle = !adapter ? "当前版本不支持此协议" : lockedMode ? "本轮使用接收者的已配置权限" : "切换权限方案";
@@ -268,6 +273,7 @@ function updateComposer() {
     ${useMemory ? "" : `<button class="memory-off" data-act="memory-preview" title="查看本轮记忆">${ico("memory")}记忆已关</button>`}
     <button class="chip-btn primary-chip" data-act="choose-harness" title="选择对话默认 Agent" aria-label="选择对话默认 Agent">
     ${ico(harnessIcon(h?.adapter))}<span class="truncate">${e(home?.name || h?.name || "Agent")}</span>${ico("down","down")}</button>
+    ${modelButton(tool)}
     <button class="chip-btn" data-act="choose-perm" title="${modeTitle}" ${!adapter || lockedMode ? "disabled" : ""}>${ico("shield")}${e(adapter ? modeName(activeMode) : "权限不可用")}${ico("down","down")}</button>
     ${busy() ? `<button class="send-btn stop" data-act="stop" ${stoppingThreads.has(threadId) ? 'disabled aria-label="正在停止" title="正在停止"' : 'aria-label="停止运行" title="停止运行"'}>${ico("stop")}</button>` :
       `<button class="send-btn" data-act="send" aria-label="发送" title="发送" ${sending || issue || !$("#prompt").value.trim() ? "disabled" : ""}>${ico("up")}</button>`}`;
@@ -284,6 +290,11 @@ async function send() {
   const revision = navVersion, key = draftKey();
   const submission = {key,draft:drafts[key]};
   const request = {threadId, projectId, defaultAgentId, recipientId, permission, text, useMemory, skills: selectedSkills.map(s => s.id)};
+  const tool = receivingTool();
+  if (tool && tool.adapter !== "stdio") {
+    request.model = selectedModel(tool);
+    request.modelProfileId = tool.id;
+  }
   sending = true; hidePop(); updateComposer();
   try {
     let id = await call("send", request);
@@ -316,6 +327,7 @@ function resetOptions(list) {
 }
 function confirmTurn(ticket) {
   modal(dialogHead("允许启动本轮任务？") + `<p><strong>${e(ticket.agent)}</strong> · ${e(ticket.harness)} · ${e(modeName(ticket.mode))}</p>
+    ${ticket.model ? `<p>模型 · ${e(ticket.model)}</p>` : ""}
     <p class="approval-prompt">${e(ticket.text)}</p><p>工作目录 · ${e(ticket.folder)}</p>${(ticket.folders || []).slice(1).map(path => `<p>附加目录 · ${e(path)}</p>`).join("")}<p>工具 · ${e(ticket.tools ? ticket.tools.join("、") || "无" : "按原生权限方案")}</p>
     ${ticket.skills?.length ? `<p>本轮技能 · ${ticket.skills.map(e).join("、")}</p>` : ""}
     ${ticket.memories?.length ? `<details class="approval-memory"><summary>本轮记忆 · ${ticket.memories.length} 条</summary>${ticket.memories.map(memoryNote).join("")}</details>` : ""}
@@ -325,6 +337,7 @@ function confirmTurn(ticket) {
 function hidePop(restore = false) {
   if (popType) {
     releaseCombo(); stopPosition?.(); stopPosition = null;
+    if (popType === "choose-model") popAnchor?.setAttribute("aria-expanded","false");
     if (restore) (popAnchor?.isConnected ? popAnchor : $("#prompt"))?.focus();
     $("#popover").replaceChildren();
   }
@@ -497,6 +510,14 @@ async function act(action, id, element) {
     case "memory-toggle": case "memory-delete": case "memory-confirm-delete": await memoryAction(action,id); break;
     case "close": closeModal(); break;
     case "choose-context": case "choose-harness": case "choose-perm": case "choose-project": pick(action,element); break;
+    case "choose-model": await chooseModel(element); break;
+    case "use-model": {
+      const tool = receivingTool();
+      if (popType !== "choose-model" || !popAnchor?.isConnected || popAnchor.dataset.toolId !== tool?.id) { hidePop(); break; }
+      modelOverrides = {...modelOverrides,[tool.id]:id};
+      if (!id) delete modelOverrides[tool.id];
+      hidePop(); updateComposer(); saveDraft(); $("#prompt")?.focus(); break;
+    }
     case "choose-recipient": chooseRecipient(); break;
     case "choose-skill":
       await chooseSkills($('[data-act="choose-context"]'));

@@ -33,6 +33,15 @@ click('[data-act="close"]');
 for (const adapter of snapshot.adapters.filter(a => a.id !== "stdio")) {
   click('[data-act="choose-harness"]');
   click('[data-act="use-harness"][data-id="' + adapter.id + '"]');
+  click('[data-act="choose-model"]');
+  await until(() => el('#model-filter') && el('#model-options [data-id=""]'),adapter.name + " 模型菜单");
+  if (!el("#model-filter").getAttribute("aria-label").includes(adapter.name)) throw Error(adapter.name + " 模型目录错配");
+  fill("#model-filter","example/provider:v2");
+  click('#model-options [data-id="example/provider:v2"]');
+  if (!el('[data-act="choose-model"]').innerText.includes("example/provider:v2")) throw Error(adapter.name + " 模型未写入草稿");
+  click('[data-act="choose-model"]');
+  await until(() => el('#model-options [data-id=""]'),"恢复默认模型");
+  click('#model-options [data-id=""]');
   click('[data-act="choose-perm"]');
   for (const mode of adapter.modes) {
     if (!el('[data-act="use-perm"][data-id="' + mode.id + '"]')) throw Error(adapter.name + " 缺少 " + mode.name);

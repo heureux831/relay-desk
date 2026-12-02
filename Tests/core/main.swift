@@ -61,6 +61,11 @@ func exercise(_ base: URL, resources: URL) throws {
         let data = try String(contentsOf: base.appendingPathComponent("calls.jsonl"), encoding: .utf8)
         return try JSONSerialization.jsonObject(with: Data(data.split(separator: "\n").last!.utf8)) as! Record
     }
+    func sentModel() throws -> String? {
+        let args = try lastCall()["args"] as! [String]
+        guard let index = args.firstIndex(of:"--model") else { return nil }
+        return args[index + 1]
+    }
     let project = base.appendingPathComponent("工程 with spaces")
     try manager.createDirectory(at: project, withIntermediateDirectories: true)
     let pid = try desk.addProject(project)
@@ -139,6 +144,32 @@ func exercise(_ base: URL, resources: URL) throws {
     try check((try lastCall()["args"] as! [String]).contains("workspace-write"),"下一轮恢复对话默认权限")
     let primary = try desk.send(["text":"new default","defaultAgentId":"base:codex","permission":"read"])
     _ = try wait(primary)
+    try check(try sentModel() == "sample-model","新对话使用工具默认模型")
+    do {
+        let modelThread = try desk.send(["text":"模型选择首轮","harnessId":"codex","model":"tenant/model:v1"])
+        let answer = try wait(modelThread)
+        let snapshot = try JSONSerialization.jsonObject(with:Data(answer.string("agentSnapshot").utf8)) as! Record
+        try check(try sentModel() == "tenant/model:v1" && snapshot.string("model") == "tenant/model:v1","首轮进程参数和模型快照")
+        try desk.send(["text":"第二轮","threadId":modelThread]); _ = try wait(modelThread)
+        try check(try sentModel() == "tenant/model:v1" && (lastCall()["args"] as! [String]).contains("resume"),"后续轮沿用选择和原生会话")
+        try desk.send(["text":"换模型","threadId":modelThread,"model":"tenant/model:v2"]); _ = try wait(modelThread)
+        let changed = try lastCall()
+        try check(try sentModel() == "tenant/model:v2" && !(changed["args"] as! [String]).contains("resume") &&
+                  changed.string("prompt").contains("模型选择首轮"),"切换模型重新启动并带上历史")
+        try desk.send(["text":"临时派单","threadId":modelThread,"recipientId":"base:claude","model":"opus"]); _ = try wait(modelThread)
+        try check(try sentModel() == "opus" && desk.thread(modelThread).threadModels() == ["codex":"tenant/model:v2","claude":"opus"],"会话按接收工具分别保存模型")
+        try desk.send(["text":"恢复默认 Agent","threadId":modelThread]); _ = try wait(modelThread)
+        try check(try sentModel() == "tenant/model:v2","派单结束恢复 Codex 模型")
+        try desk.send(["text":"跟随工具默认","threadId":modelThread,"model":""]); _ = try wait(modelThread)
+        try check(try sentModel() == "sample-model" && desk.thread(modelThread).threadModels() == ["claude":"opus"],"清除单个工具的选择")
+        try desk.send(["text":"清除 Claude 模型","threadId":modelThread,"recipientId":"base:claude","model":""]); _ = try wait(modelThread)
+        try check(try sentModel() == nil,"CLI 自行选择时省略 --model")
+        let recent = try desk.modelOptions("codex").compactMap { $0["id"] }
+        try check(recent.contains("tenant/model:v2") && Set(recent).count == recent.count && !recent.contains("opus"),"最近模型限于当前工具并去重")
+        try check(try desk.thread(primary).threadModels().isEmpty && desk.modelOptions("stdio").isEmpty,"模型按会话隔离，自管命令没有候选")
+        try check((try? desk.send(["text":"无效选择","harnessId":"stdio","permission":"own","model":"x"])) == nil,"自管命令拒绝指定模型")
+        print("PASS  模型选择、实际 CLI 参数、原生续聊、切换回放、临时接收工具与恢复默认")
+    }
     let order: Record = ["threadId":primary,"text":"inspect the fixture","recipientId":agent,"permission":"read"]
     func ticket() throws -> String { try (desk.submitTurn(order) as! Record).string("approvalId") }
     func refused(_ f: () throws -> Any) -> Bool { do { _ = try f(); return false } catch { return true } }

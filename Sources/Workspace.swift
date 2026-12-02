@@ -80,7 +80,8 @@ final class Workspace {
     }
 
     func thread(_ id: String) throws -> Record {
-        var record = try db.first("SELECT id,projectId,title,harnessId,permission,defaultAgentId,pinned FROM threads WHERE id=?", [id])
+        var record = try db.first("SELECT id,projectId,title,harnessId,permission,defaultAgentId,pinned,modelOverrides FROM threads WHERE id=?", [id])
+        record["modelOverrides"] = try record.threadModels()
         record["messages"] = try db.rows("SELECT * FROM messages WHERE threadId=? ORDER BY id", [id]).map { row -> Record in
             var item = row
             item["skills"] = strings(row.string("skills"))
@@ -156,11 +157,12 @@ final class Workspace {
         if let old = try db.rows("SELECT adapter FROM harnesses WHERE id=?", [id]).first,
            old.string("adapter") != adapter { throw DeskError("已有编程工具的协议不可更改，请新增配置。") }
         let args = adapter == "stdio" ? (input["arguments"] as? [String] ?? []) : []
+        let model = adapter == "stdio" ? "" : try modelID(input["model"] ?? "")
         try db.transaction {
             try db.execute("""
             INSERT INTO harnesses VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
               name=excluded.name, executable=excluded.executable, model=excluded.model, arguments=excluded.arguments
-            """, [id, name, adapter, command, input.string("model"), try encoded(args)])
+            """, [id, name, adapter, command, model, try encoded(args)])
             try syncBaseAgents()
         }
     }
@@ -216,14 +218,15 @@ final class Workspace {
         prompt += prompt.isEmpty ? text : "Current user request:\n" + text
         let now = timestamp()
         let names = try encoded(selected.map(\.name))
+        let models = try encoded(route.modelOverrides)
         let messageID: Int64 = try db.transaction {
             if fresh {
                 let title = task?.string("name") ?? String(text.split(whereSeparator: \.isNewline).joined(separator: " ").prefix(44))
-                try db.execute("INSERT INTO threads(id,projectId,title,harnessId,permission,updated,defaultAgentId) VALUES(?,?,?,?,?,?,?)",
-                               [id, nullable(project), title, route.defaultAgent.string("harnessId"), route.defaultMode, now, route.defaultAgent.string("id")])
+                try db.execute("INSERT INTO threads(id,projectId,title,harnessId,permission,updated,defaultAgentId,modelOverrides) VALUES(?,?,?,?,?,?,?,?)",
+                               [id, nullable(project), title, route.defaultAgent.string("harnessId"), route.defaultMode, now, route.defaultAgent.string("id"), models])
             } else {
-                try db.execute("UPDATE threads SET defaultAgentId=?,harnessId=?,permission=?,updated=?,sessionId='',sessionKey='' WHERE id=?",
-                               [route.defaultAgent.string("id"),route.defaultAgent.string("harnessId"), route.defaultMode, now, id])
+                try db.execute("UPDATE threads SET defaultAgentId=?,harnessId=?,permission=?,updated=?,modelOverrides=?,sessionId='',sessionKey='' WHERE id=?",
+                               [route.defaultAgent.string("id"),route.defaultAgent.string("harnessId"), route.defaultMode, now, models, id])
             }
             for (role, body, status) in [("user", text, "done"), ("assistant", "", "running")] {
                 try db.execute("""

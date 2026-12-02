@@ -49,7 +49,7 @@ function showHarness(id) {
     ${field("name","名称",`<input name="name" value="${e(h.name)}" placeholder="例如：本地 Codex" required autofocus>`)}
     ${field("adapter","适配协议",`<select name="adapter" ${id ? "disabled" : ""}>${data.adapters.map(a => option(a.id,a.name,h.adapter)).join("")}</select>`)}
     ${field("executable","可执行文件",`<input name="executable" value="${e(h.executable)}" placeholder="命令名称或绝对路径" required>`,true)}
-    ${field("model","模型",`<input name="model" value="${e(h.model)}" placeholder="留空使用 CLI 默认模型">`,true)}
+    ${field("model","默认模型",`<input name="model" value="${e(h.model)}" placeholder="留空使用 CLI 默认模型">`,true)}
     ${field("arguments","启动参数，每行一个",`<textarea name="arguments" spellcheck="false">${e(h.arguments.join("\n"))}</textarea>`,true)}
     <p class="form-help" id="harness-help"></p>${buttons}</form>`);
   updateHarnessFields();

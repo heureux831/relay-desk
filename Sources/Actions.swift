@@ -35,6 +35,7 @@ extension Workspace {
         case "memory.delete": try db.execute("DELETE FROM memories WHERE id=?",[input.string("id")])
         case "search": return try search(input.string("query"))
         case "skills": return try skills(project: input.string("projectId")).map(\.record)
+        case "models": return try modelOptions(input.string("harnessId"))
         case "send": return try submitTurn(input)
         case "approval.resolve": return try resolveConsent(input)
         case "stop": stop(input.string("id"))

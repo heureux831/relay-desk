@@ -11,7 +11,8 @@
 ## 工作区操作
 
 - T3 Code 的会话行提供置顶和改名。Relay Desk 将置顶限制在原有项目或独立对话分组，行尾显示最近活动时间，鼠标悬停或用键盘聚焦时显示操作菜单。只整理标题或顺序时保留会话时间、目录和执行状态。[T3 Code 会话侧栏](https://github.com/pingdotgg/t3code/blob/main/docs/user/thread-sidebar.md)
-- Zed 在消息编辑器中放置模型和权限配置，附加上下文有独立入口。Relay Desk 的输入框右下保留执行者、权限和发送键，左下的加号用于指定本轮接收者、选择技能和预览记忆。快捷输入 `@` 和 `/` 与菜单共用候选项。[Zed Agent Panel](https://zed.dev/docs/ai/agent-panel)
+- Zed 在消息编辑器中放置模型和权限配置，附加上下文有独立入口。Relay Desk 的输入框右下显示执行者、模型、权限和发送键，左下的加号用于指定本轮接收者、选择技能和预览记忆。快捷输入 `@` 和 `/` 与菜单共用候选项。[Zed Agent Panel](https://zed.dev/docs/ai/agent-panel)
+- 点击「模型」可搜索候选项或输入完整模型 ID。Codex 优先读取本机目录，其余候选来自工具配置、最近使用的模型和常用 ID。模型可用性取决于 CLI 的账户和服务商。每个对话分别记住各工具的选择，「跟随工具默认」会恢复设置里的默认值。切换到另一模型后，下一轮会带上最近的对话历史。
 - Codex 桌面设置提供发送键和系统、浅色、深色外观，T3 Code 用预览呈现外观选择。Relay Desk 在「通用」配置新对话与发送键，在「外观」预览三种主题并调整会话间距，在「编程工具」管理 CLI。外观同时作用于 WebKit 内容和原生窗口。[Codex 桌面设置](https://learn.chatgpt.com/docs/reference/settings) · [T3 Code 外观](https://github.com/pingdotgg/t3code/blob/main/docs/user/appearance.md)
 - 侧栏的新建和搜索使用带快捷键的命令行样式。页面主按钮用于当前页的创建动作，行尾按钮只作用于该行。图标按钮提供名称、悬停提示和键盘焦点。
 - 项目保留一个主文件夹，支持继续添加、设为主目录和移出。移出只更新工作台配置。独立聊天继续使用独立工作目录。
